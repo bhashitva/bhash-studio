@@ -13,10 +13,10 @@ $env:BHASH_STUDIO_GUI_TESTS = '1'
 python -m unittest discover -s tests -p test_gui.py -v
 ```
 
-For a real Android build, install Java 17 or 21, the official Bhash 0.25.0 compiler, Android Platform 36, Build Tools 35.0.0 and NDK 28.2.13676358. Accept applicable SDK licenses yourself. The existing Bhash starter may need network access for Gradle and Maven dependencies.
+For a real Android build, install Java 17 or 21, the official Bhash 0.30.0 compiler, Android Platform 36, Build Tools 35.0.0 and NDK 28.2.13676358. Accept applicable SDK licenses yourself. The existing Bhash starter may need network access for Gradle and Maven dependencies.
 
 ```powershell
-$env:BHASH_COMPILER_JAR = 'C:\tools\bhash-compiler-0.25.0.jar'
+$env:BHASH_COMPILER_JAR = 'C:\tools\bhash-compiler-0.30.0.jar'
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 $env:BHASH_STUDIO_ANDROID_TESTS = '1'
@@ -54,7 +54,7 @@ Use the Java and Android environment configuration above. `ANDROID_SERIAL` is se
 
 The CI workflow runs on pushes, pull requests and manual dispatches. It covers Python 3.11 and 3.12 on Windows, Ubuntu and macOS. Windows runs the real Tk desktop workflow, and Ubuntu runs it under a virtual display. A separate job builds the Python wheel and verifies the console entry point and bundled Java launcher.
 
-Android jobs download Bhash 0.25.0 and verify its fixed SHA-256 before execution. Java 21, Android platform 36, Build Tools 35.0.0 and NDK 28.2.13676358 build the real application for ARM64 and x86-64. Hardware-accelerated x86-64 emulators on API 29 and API 36 run the instrumentation and cold-launch wrapper. Android checks run automatically in GitHub and remain opt-in when running tests locally.
+Android jobs download Bhash 0.30.0 and verify its fixed SHA-256 before execution. Java 21, Android platform 36, Build Tools 35.0.0 and NDK 28.2.13676358 build the real application for ARM64 and x86-64. Hardware-accelerated x86-64 emulators on API 29 and API 36 run the instrumentation and cold-launch wrapper. Android checks run automatically in GitHub and remain opt-in when running tests locally.
 
 Actions are pinned to commit SHAs. Workflow credentials have read-only repository access and checkout does not persist them. Gradle caching is disabled because Android projects are generated during the job. APKs, test results, logs and the Python wheel are retained as downloadable workflow artifacts for 14 days. The stable `CI checks` job succeeds only when every core, package and Android matrix job succeeds, making it suitable as the required branch check.
 

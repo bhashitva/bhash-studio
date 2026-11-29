@@ -124,9 +124,15 @@ jobs:
         run: |
           mkdir -p "$(dirname "$BHASH_COMPILER_JAR")"
           curl --fail --location --retry 3 \
-            https://github.com/bhashitva/bhash/releases/download/bhash-0.28.0/bhash-compiler-0.28.0.jar \
+            https://github.com/bhashitva/bhash/releases/download/bhash-0.30.0/bhash-compiler-0.30.0.jar \
             --output "$BHASH_COMPILER_JAR"
-          echo "8fbcef3abb5a56f0a13d41c0d66cdcae00dfc2656f481f578d97d82cd0863fd0  $BHASH_COMPILER_JAR" | sha256sum --check
+          echo "89a1e00a29a5a1345b526fa50352e8807a36e743ef96d2bf2bc86c30e59a9866  $BHASH_COMPILER_JAR" | sha256sum --check
+      - name: Verify the compiler package CLI offline
+        if: matrix.api == 29
+        run: |
+          index="$RUNNER_TEMP/bhash-toolchain/package-index.json"
+          printf '%s\n' '{"indexVersion":1,"packages":[]}' > "$index"
+          java -jar "$BHASH_COMPILER_JAR" package search --offline --index "$index"
       - name: Verify compiler-backed editor assistance
         if: matrix.api == 29
         run: python -m unittest discover -s tests -p test_language_features.py -v
@@ -219,8 +225,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Fetch checksum-pinned Bhash compiler
         run: |
-          curl --fail --location --retry 3 https://github.com/bhashitva/bhash/releases/download/bhash-0.28.0/bhash-compiler-0.28.0.jar --output "$RUNNER_TEMP/compiler.jar"
-          echo "8fbcef3abb5a56f0a13d41c0d66cdcae00dfc2656f481f578d97d82cd0863fd0  $RUNNER_TEMP/compiler.jar" | sha256sum --check
+          curl --fail --location --retry 3 https://github.com/bhashitva/bhash/releases/download/bhash-0.30.0/bhash-compiler-0.30.0.jar --output "$RUNNER_TEMP/compiler.jar"
+          echo "89a1e00a29a5a1345b526fa50352e8807a36e743ef96d2bf2bc86c30e59a9866  $RUNNER_TEMP/compiler.jar" | sha256sum --check
       - name: Debug Bhash source on the Android emulator
         env:
           BHASH_STUDIO_ANDROID_DEBUG_TESTS: '1'

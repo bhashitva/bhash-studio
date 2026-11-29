@@ -1,6 +1,6 @@
-# संपादक सहायता और भाष 0.28.0
+# संपादक सहायता और भाष 0.30.0
 
-Yantra uses compiler **0.28.0** for builds, source analysis and native debugging.
+Yantra uses compiler **0.30.0** for builds, source analysis and native debugging.
 The Windows installer fetches the checksum-pinned official JAR, including its
 published compression providers. Existing custom compiler paths remain selectable
 under **औज़ार → औज़ार सेटिंग**.
@@ -44,7 +44,7 @@ This persists `nullSafety` in the project's `bhash.project` and propagates it to
 editor analysis and generated web/Android projects. Existing projects default
 to `legacy`. The selector retains other manifest fields.
 
-Compiler 0.28.0 supports nullable types and safe access/coalescing, constructor
+Compiler 0.30.0 supports nullable types and safe access/coalescing, constructor
 field initialization, inference, constrained generic methods, tagged unions,
 exhaustive matching and typed Result/Unit. Native variable inspection accepts
 runtime ABI 17 and 18. Rebuild native applications with the selected compiler.
@@ -58,6 +58,19 @@ new compiler does not provision a database server.
 - [Everyday language improvements](https://github.com/bhashitva/bhash/tree/main/tutorial/safer-everyday)
 - [Compression and C bindings](https://github.com/bhashitva/bhash/tree/main/tutorial/compression)
 - [Hindi book](https://github.com/bhashitva/bhash/tree/main/book)
+
+## संकुल वितरण
+
+भाष 0.30.0 के `package search`, `info`, `add`, `update`, `pack` और
+`publish` आदेश उसी JAR से टर्मिनल में चलाएँ। उदाहरण के लिए,
+`java -jar /path/to/bhash-compiler-0.30.0.jar package search text`।
+संकुल पर निर्भर परियोजना बनाने के लिए टर्मिनल से संकलक को उस परियोजना
+की `bhash.project` और `bhash.lock` फ़ाइलों के साथ चलाएँ। यंत्र की संपादक
+जाँच और वेब/एंड्रॉयड निर्माण अपने अस्थायी प्रोजेक्ट में `nullSafety`
+लेते हैं। संकुल निर्भरताओं के लिए संकलक का कमांड लाइन उपयोग करें।
+
+- [हिन्दी संकुल वितरण अभ्यास](https://github.com/bhashitva/bhash/tree/e2e74b28d80da47dc6d55e6e248d2f419a444254/tutorial/package-distribution)
+- [Package distribution guide](https://github.com/bhashitva/bhash/blob/e2e74b28d80da47dc6d55e6e248d2f419a444254/docs/package-distribution.en.md)
 
 ## Reference updates
 
