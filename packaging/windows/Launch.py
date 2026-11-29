@@ -1,7 +1,8 @@
 """Start Yantra using the paths selected by Windows setup."""
 
-import json
+from dataclasses import replace
 import hashlib
+import json
 import os
 from pathlib import Path
 import site
@@ -32,12 +33,17 @@ def main():
             previous_settings = saved
             previous_compiler = Path(saved.compiler)
             bundled = Path(defaults.compiler)
-            if (previous_compiler.is_file() and previous_compiler.parent == bundled.parent
-                    and previous_compiler.name in {"bhash-compiler-0.25.0.jar", "bhash-compiler-0.25.2.jar"}):
-                known = {"9e353b85365c50367ec008486d8ef83eeeb550a1dd9dbcc9d889f79dab904162",
-                         "e95e721cc4b30b28f6566374d98fa7f75c7818906b11c8437140f986825bce36"}
-                if hashlib.sha256(previous_compiler.read_bytes()).hexdigest() in known:
-                    from dataclasses import replace
+            previous_bundles = {
+                "bhash-compiler-0.25.0.jar": "9e353b85365c50367ec008486d8ef83eeeb550a1dd9dbcc9d889f79dab904162",
+                "bhash-compiler-0.25.2.jar": "e95e721cc4b30b28f6566374d98fa7f75c7818906b11c8437140f986825bce36",
+                "bhash-compiler-0.28.0.jar": "8fbcef3abb5a56f0a13d41c0d66cdcae00dfc2656f481f578d97d82cd0863fd0",
+            }
+            expected = previous_bundles.get(previous_compiler.name)
+            if (expected and previous_compiler.parent == bundled.parent
+                    and previous_compiler.is_file()):
+                with previous_compiler.open("rb") as stream:
+                    actual = hashlib.file_digest(stream, "sha256").hexdigest()
+                if actual == expected:
                     saved = replace(saved, compiler=defaults.compiler)
             tools = Toolchain(**{
                 name: value if value and Path(value).exists() else getattr(defaults, name)

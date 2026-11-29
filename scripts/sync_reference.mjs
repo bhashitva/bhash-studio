@@ -36,7 +36,7 @@ const entries = language.languageEntries(words).map(entry => ({...entry,
   label:entry.value+' · '+entry.english, search:Object.values(entry).filter(v=>typeof v==='string').join(' '),
   detail:[entry.value,entry.english,entry.description,entry.template].join('\n\n'),
   path:'tutorial/jupyter-library-lookup/README.md'}));
-fs.writeFileSync('bhash_studio/lookup_catalog.json', JSON.stringify({revision, compiler:'0.28.0', library, language:entries}, null, 2)+'\n');
+fs.writeFileSync('bhash_studio/lookup_catalog.json', JSON.stringify({revision, compiler:'0.30.0', library, language:entries}, null, 2)+'\n');
 const notes = {revision,types:{},methods:{},notes:{}};
 for (const type of data.types) {
   notes.types[type.name] = type.description;
