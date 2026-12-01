@@ -36,6 +36,7 @@ def main():
             previous_bundles = {
                 "bhash-compiler-0.25.0.jar": "9e353b85365c50367ec008486d8ef83eeeb550a1dd9dbcc9d889f79dab904162",
                 "bhash-compiler-0.25.2.jar": "e95e721cc4b30b28f6566374d98fa7f75c7818906b11c8437140f986825bce36",
+                "bhash-compiler-0.30.0.jar": "89a1e00a29a5a1345b526fa50352e8807a36e743ef96d2bf2bc86c30e59a9866",
                 "bhash-compiler-0.28.0.jar": "8fbcef3abb5a56f0a13d41c0d66cdcae00dfc2656f481f578d97d82cd0863fd0",
             }
             expected = previous_bundles.get(previous_compiler.name)

@@ -3,7 +3,7 @@ name: Windows installer preview
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [release/sanhita-0.3.2]
     paths:
       - '.github/workflows/windows-installer.yml'
   pull_request:
@@ -50,8 +50,8 @@ jobs:
           path: dist/Bhash-Yantra-Windows-x64.zip
           if-no-files-found: error
 
-  publish-v031:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  publish-v032:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/sanhita-0.3.2'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -61,12 +61,12 @@ jobs:
         with:
           name: Bhash-Yantra-Windows-x64
           path: dist
-      - name: Publish Yantra v0.3.1
+      - name: Publish Yantra v0.3.2
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd dist
           sha256sum Bhash-Yantra-Windows-x64.zip > Bhash-Yantra-Windows-x64.zip.sha256
-          if gh release view v0.3.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create v0.3.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Bhash Yantra v0.3.1" --notes "Bundles Bhash compiler 0.30.0, refreshes offline standard-library help, and documents the package commands available from Yantra’s terminal. Existing settings that point to the previous bundled compiler upgrade automatically. To install, extract the Windows x64 ZIP and run Install.cmd." Bhash-Yantra-Windows-x64.zip Bhash-Yantra-Windows-x64.zip.sha256
+          if gh release view v0.3.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create v0.3.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Bhash Yantra v0.3.2" --notes "Use संहिता in Hindi library lookup. Bundles the verified Bhash compiler 0.30.1. To install, extract the Windows x64 ZIP and run Install.cmd." Bhash-Yantra-Windows-x64.zip Bhash-Yantra-Windows-x64.zip.sha256
