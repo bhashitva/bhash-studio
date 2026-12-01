@@ -7,7 +7,7 @@ under **औज़ार → औज़ार सेटिंग**.
 
 ## इंटरनेट के बिना संदर्भ
 
-Open **सहायता → मानक अभिकलन खोजें…** (`Ctrl+Shift+L`) or
+Open **सहायता → मानक संहिता खोजें…** (`Ctrl+Shift+L`) or
 **सहायता → शब्द और ढाँचे खोजें…**. Search in Hindi or English, filter the topic
 and entry kind, then read the signature, parameters, result, restrictions and
 examples. The library catalog covers 131 types, including inherited members.
