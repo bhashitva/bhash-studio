@@ -431,7 +431,7 @@ class Studio:
 
         add(dropdown("औज़ार"), "tools", "औज़ार सेटिंग…", self.settings)
         help_menu = dropdown("सहायता")
-        add(help_menu, "library_lookup", "मानक पुस्तकालय खोजें…", self.open_reference, "<Control-Shift-L>", "Ctrl+Shift+L")
+        add(help_menu, "library_lookup", "मानक अभिकलन खोजें…", self.open_reference, "<Control-Shift-L>", "Ctrl+Shift+L")
         add(help_menu, "language_lookup", "शब्द और ढाँचे खोजें…", lambda: self.open_reference("language"))
         for key, title, path in (
             ("book", "हिन्दी प्रोग्रामिंग पुस्तक", "book"),
