@@ -58,7 +58,7 @@ class ReferenceWindow:
         controls = ttk.Frame(self.window, padding=8)
         controls.pack(fill="x")
         self.mode = tk.StringVar(value=mode)
-        for value, title in (("library", "अभिकलन"), ("language", "शब्द और ढाँचे")):
+        for value, title in (("library", "संहिता"), ("language", "शब्द और ढाँचे")):
             ttk.Radiobutton(controls, text=title, variable=self.mode, value=value,
                             command=self.switch_mode).pack(side="left", padx=4)
         self.query = tk.StringVar()
