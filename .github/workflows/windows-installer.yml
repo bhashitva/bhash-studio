@@ -5,6 +5,7 @@ on:
   push:
     branches: [release/sanhita-0.3.2]
     paths:
+      - 'packaging/windows/**'
       - '.github/workflows/windows-installer.yml'
   pull_request:
     paths:
