@@ -650,6 +650,44 @@ class DesktopTests(unittest.TestCase):
             finally:
                 root.destroy()
 
+    def test_python_menu_selects_project_and_cancels_worker(self):
+        from types import SimpleNamespace
+        import tkinter as tk
+
+        from bhash_studio.app import Studio
+
+        def wait_for_cancel(_tools, _root, _operation, _target, cancel, _interpreter):
+            cancel.wait(timeout=5)
+            return "पाइथन परीक्षण"
+
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "पाइथन project"
+            project.mkdir()
+            (project / "bhash.project").write_text("name=demo\n", encoding="utf-8")
+            root = tk.Tk()
+            try:
+                app = Studio(root, settings_file=Path(temp) / "settings.json")
+                action, action_index = app.menu_items["python_doctor"]
+                stop, stop_index = app.menu_items["python_stop"]
+                selection = SimpleNamespace(result={"target": "native", "interpreter": ""})
+                with (patch("bhash_studio.app.choose_path", return_value=str(project)),
+                      patch("bhash_studio.app.Form", return_value=selection),
+                      patch.object(root, "wait_window"),
+                      patch("bhash_studio.app.run_python_project", side_effect=wait_for_cancel) as run):
+                    action.invoke(action_index)
+                    self.assertEqual(action.entrycget(action_index, "state"), "disabled")
+                    self.assertEqual(stop.entrycget(stop_index, "state"), "normal")
+                    stop.invoke(stop_index)
+                    self.assertTrue(app.cancel.is_set())
+                    app.worker.join(timeout=5)
+                    self.assertFalse(app.worker.is_alive())
+                    run.assert_called_once_with(app.tools, project, "doctor", "native", app.cancel, "")
+                app.poll()
+                self.assertEqual(action.entrycget(action_index, "state"), "normal")
+                self.assertEqual(stop.entrycget(stop_index, "state"), "disabled")
+            finally:
+                root.destroy()
+
     def test_android_menu_cancels_running_job(self):
         import tkinter as tk
         from bhash_studio.app import Studio

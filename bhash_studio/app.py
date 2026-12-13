@@ -25,6 +25,7 @@ from .keyboard import enable_hindi_input
 from .path_picker import choose_path, jar_file, java_program
 from .project import BUILD_DIRECTORY, CONFIG, FILES, SOURCE, WEB_FILES, WEB_PROFILES, LocalPath, Project, digest, project_files
 from .project_tree import ProjectTree
+from .python_project import run_python_project
 from .settings import (load_project_session, load_session, load_settings,
                        save_project_session, save_session, save_settings, settings_path)
 from .targets import validate_snapshot
@@ -67,11 +68,11 @@ HELP = '''भाष यंत्र में आपका स्वागत �
 
 संपादन मेनू या दाएँ क्लिक से पाठ की प्रतिलिपि बनाएँ और संपादन योग्य स्थान पर चिपकाएँ। त्रुटि, फलन सहायता और कार्य विवरण से भी पाठ चुनकर प्रतिलिपि बना सकते हैं। पुराने पैकेज और निर्माण विवरण हटाने के लिए bhash-studio-builds पर दायाँ क्लिक करके पूर्व निर्माण हटाओ चुनें।
 
-औज़ार में आधिकारिक भाष कंपाइलर 0.25.0 की जार फ़ाइल, जावा कार्यक्रम और एंड्रॉयड औज़ार फ़ोल्डर चुनें। एंड्रॉयड स्तर 36, निर्माण औज़ार 35.0.0 और मूल विकास औज़ार 28.2.13676358 स्थापित होने चाहिए।
+औज़ार में आधिकारिक भाष कंपाइलर 0.33.0 की जार फ़ाइल, जावा कार्यक्रम और एंड्रॉयड औज़ार फ़ोल्डर चुनें। एंड्रॉयड स्तर 36, निर्माण औज़ार 35.0.0 और मूल विकास औज़ार 28.2.13676358 स्थापित होने चाहिए।
 
 फ़ाइल मेनू से नई फ़ाइल बनाएँ या बाहर की फ़ाइल की प्रति परियोजना में आयात करें। एंड्रॉयड निर्यात से उत्पन्न परियोजना बनाएँ। ऐप बनाएँ से परीक्षण पैकेज बनाएँ। उपकरण पर चलाएँ से पैकेज बनाकर चालू एमुलेटर या अधिकृत फ़ोन पर स्थापित करें। एक से अधिक उपकरण होने पर औज़ार में उपकरण की पहचान लिखें। निर्माण के परिणाम परियोजना के bhash-studio-builds फ़ोल्डर में मिलेंगे।
 
-डेस्कटॉप और वेब लक्ष्य अगले चरण में आएँगे। उन्नत संपादन, चरणबद्ध दोष जाँच और हस्ताक्षरित प्रकाशन अगले चरण के काम हैं।
+औज़ार मेनू से bhash.project वाली पाइथन परियोजना का परिवेश तैयार करें, उसकी जाँच करें या कार्यक्रम चलाएँ। वेब और एंड्रॉयड के लिए उनके अपने निर्माण और डिबगिंग मेनू हैं।
 '''
 
 
@@ -157,6 +158,7 @@ class Studio:
         self.messages = queue.Queue()
         self.cancel = threading.Event()
         self.worker = None
+        self.python_running = False
         self.closing = False
         root.title(APP_NAME)
         root.geometry("1280x820")
@@ -429,7 +431,19 @@ class Studio:
         add(web_menu, "web_export", "तैनाती बंडल बनाएँ…", lambda: self.start_web(False))
         add(web_menu, "web_stop", "वेब काम रोकें", self.cancel.set)
 
-        add(dropdown("औज़ार"), "tools", "औज़ार सेटिंग…", self.settings)
+        tools_menu = dropdown("औज़ार")
+        add(tools_menu, "tools", "औज़ार सेटिंग…", self.settings)
+        python_menu = tk.Menu(tools_menu, tearoff=False)
+        tools_menu.add_cascade(label="पाइथन परियोजना", menu=python_menu)
+        for operation, label in (
+            ("setup", "परिवेश तैयार करें…"),
+            ("doctor", "परिवेश जाँचें…"),
+            ("run", "डेस्कटॉप पर चलाएँ…"),
+        ):
+            add(python_menu, f"python_{operation}", label,
+                lambda operation=operation, label=label: self.start_python(operation, label))
+        python_menu.add_separator()
+        add(python_menu, "python_stop", "कार्य रोकें", self.cancel.set)
         help_menu = dropdown("सहायता")
         add(help_menu, "library_lookup", "मानक संहिता खोजें…", self.open_reference, "<Control-Shift-L>", "Ctrl+Shift+L")
         add(help_menu, "language_lookup", "शब्द और ढाँचे खोजें…", lambda: self.open_reference("language"))
@@ -438,6 +452,7 @@ class Studio:
             ("null_safety_guide", "रिक्त-सुरक्षा सीखें", "tutorial/null-safety"),
             ("language_guide", "नई भाषा सुविधाएँ सीखें", "tutorial/safer-everyday"),
             ("compression_guide", "संपीड़न और C लाइब्रेरी", "tutorial/compression"),
+            ("python_guide", "पाइथन के साथ भाष", "docs/python-interop.md"),
         ):
             add(help_menu, key, title, lambda path=path: webbrowser.open("https://github.com/bhashitva/bhash/tree/main/" + path))
         add(help_menu, "help", "भाष यंत्र सहायता", self.help, "<F1>", "F1")
@@ -449,10 +464,12 @@ class Studio:
         web = files == WEB_FILES
         ready = all(name in self.buffers for name in files) and not busy
         for key, (menu, index) in self.menu_items.items():
-            if key == "stop":
-                enabled = busy and not web
+            if key == "python_stop":
+                enabled = busy and self.python_running
+            elif key == "stop":
+                enabled = busy and not web and not self.python_running
             elif key == "web_stop":
-                enabled = busy and web
+                enabled = busy and web and not self.python_running
             elif key == "web_browser":
                 enabled = web and busy and self.web_port is not None
             elif key in {"web_run", "web_export", "web_debug"}:
@@ -937,6 +954,47 @@ class Studio:
                                   for paragraph in HELP.strip().split("\n\n")))
         text.focus_set()
 
+    def start_python(self, operation, label):
+        if self.worker is not None:
+            raise StudioError("पहला कार्य पूरा होने दें या उसे रोकें।")
+        project_root = self.project.root if self.project else None
+        if project_root is not None and (project_root / "bhash.project").is_file():
+            root = project_root
+        else:
+            selected = choose_path(self.root, "bhash.project वाली परियोजना का फ़ोल्डर चुनें")
+            if selected is None:
+                return
+            root = Path(selected)
+        if not (root / "bhash.project").is_file():
+            raise StudioError("चुने गए फ़ोल्डर में bhash.project फ़ाइल चाहिए।")
+
+        targets = ("jvm", "clr", "native")
+        fields = [("target", "निर्माण लक्ष्य", "jvm")]
+        paths = {}
+        if operation != "run":
+            targets += ("wasm-browser",)
+            fields.append(("interpreter", "CPython कार्यक्रम — वैकल्पिक", ""))
+            paths["interpreter"] = lambda path: path.name.lower().startswith("python")
+        dialog = Form(self.root, label, fields, paths=paths, choices={"target": targets})
+        self.root.wait_window(dialog)
+        if not dialog.result:
+            return
+        target = dialog.result["target"]
+        interpreter = dialog.result.get("interpreter", "") if target != "wasm-browser" else ""
+        tools = replace(self.tools, compiler=self.compiler_override) if self.compiler_override else self.tools
+        if project_root is not None and root.resolve().is_relative_to(project_root.resolve()):
+            self.save_all()
+
+        def work():
+            try:
+                output = run_python_project(tools, root, operation, target, self.cancel, interpreter)
+                self.messages.put(output.rstrip() or "पाइथन कार्य पूरा हुआ।")
+            except (StudioError, OSError) as error:
+                self.messages.put(str(error))
+
+        self.python_running = True
+        self.start_worker(work)
+
     def start_job(self, operation):
         if self.worker is not None:
             raise StudioError("पहला कार्य पूरा होने दें या उसे रोकें।")
@@ -1135,6 +1193,7 @@ class Studio:
                 message = self.messages.get_nowait()
                 if message is None:
                     self.worker = None
+                    self.python_running = False
                     self.web_port = None
                     if self.debug_commands is not None:
                         self.finish_debug()

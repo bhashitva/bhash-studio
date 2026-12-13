@@ -34,6 +34,7 @@ def main():
             previous_compiler = Path(saved.compiler)
             bundled = Path(defaults.compiler)
             previous_bundles = {
+                "bhash-compiler-0.30.1.jar": "e9796f6694a32b3b2ebbacd52e991c315d415b02279ad76809601ec207ed0b43",
                 "bhash-compiler-0.25.0.jar": "9e353b85365c50367ec008486d8ef83eeeb550a1dd9dbcc9d889f79dab904162",
                 "bhash-compiler-0.25.2.jar": "e95e721cc4b30b28f6566374d98fa7f75c7818906b11c8437140f986825bce36",
                 "bhash-compiler-0.30.0.jar": "89a1e00a29a5a1345b526fa50352e8807a36e743ef96d2bf2bc86c30e59a9866",
