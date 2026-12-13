@@ -8,9 +8,10 @@ import shutil
 import uuid
 
 from .android import run_tool
+from .build_cache import build_key, complete_build, previous_build
 from .config import loads, validate_config
 from .errors import StudioError
-from .compiler_options import project_profile, with_profile
+from .compiler_options import profile as parse_language_profile, with_profile
 from .project import BUILD_DIRECTORY, CONFIG, SCRATCH_DIRECTORY, SOURCE, WEB_ASSETS, WEB_PAGE, WEB_PROFILES, atomic_write
 
 
@@ -47,30 +48,52 @@ def server_arguments(host, port, database):
     return [f"--host={host}", f"--port={port}", f"--db={database}", "--page=index.html"]
 
 
-def copy_assets(source, destination):
-    destination.mkdir()
-    if not source.is_dir():
-        return
-    for path in source.iterdir():
-        if path.name.startswith(".") or path.resolve() != path or path.is_symlink():
-            continue
-        target = destination / path.name
-        if path.is_dir():
-            copy_assets(path, target)
-        elif path.is_file() and path.suffix != ".bhash":
-            shutil.copyfile(path, target)
+def read_assets(source):
+    assets = {}
 
+    def visit(folder):
+        for path in folder.iterdir():
+            if path.name.startswith(".") or path.is_symlink() or path.resolve() != path:
+                continue
+            if path.is_dir():
+                visit(path)
+            elif path.is_file() and path.suffix != ".bhash":
+                assets[path.relative_to(source)] = path.read_bytes()
+
+    if source.is_dir():
+        visit(source)
+    return assets
 
 class WebTarget:
     def __init__(self, tools, runner=run_tool):
         self.tools = tools
         self.runner = runner
 
-    def build(self, project, snapshot, profile, cancel, report, *, debug=False):
+    def build(self, project, snapshot, profile, cancel, report, *, debug=False, force=False):
         _, profiles = validate_web(snapshot)
         if profile not in profiles:
             raise StudioError(f"परिवेश नहीं मिला — {profile}")
         self.tools.validate()
+        if cancel.is_set():
+            raise StudioError("कार्य रोक दिया गया।")
+        snapshot = dict(snapshot)
+        manifest = project.file("bhash.project")
+        if "bhash.project" not in snapshot and manifest.is_file():
+            snapshot["bhash.project"] = project.read("bhash.project")
+        language_profile = parse_language_profile(snapshot.get("bhash.project", ""))
+        assets = read_assets(project.file(WEB_ASSETS))
+        env = self.tools.environment()
+        key = build_key(project, snapshot, self.tools, env, assets)
+        mode = f"web-debug:{profile}" if debug else f"web:{profile}"
+        executable = ("server.exe" if os.name == "nt" else "server") if debug else "app.jar"
+        base = Path(profile)
+        required = [base / executable, base / WEB_PAGE, *(base / WEB_ASSETS / name for name in assets)]
+        if not debug:
+            required.append(base / "Dockerfile")
+        cached = None if force else previous_build(project, mode, key, required)
+        if cached is not None:
+            report(f"पूर्व निर्माण उपयोग में है — {cached}")
+            return cached / base / executable if debug else cached / base
         job = project.file(Path(BUILD_DIRECTORY) / uuid.uuid4().hex[:16])
         job.mkdir(parents=True)
         log = job / "tool-output.log"
@@ -83,15 +106,14 @@ class WebTarget:
                 path = source_root / filename
                 path.parent.mkdir(parents=True, exist_ok=True)
                 atomic_write(path, text)
-        atomic_write(job / "bhash.project", with_profile("name=yantra-web\nsources=src\n", project_profile(project, snapshot)))
+        atomic_write(job / "bhash.project", with_profile("name=yantra-web\nsources=src\n", language_profile))
         shutil.copyfile(self.tools.compiler, job / "compiler.jar")
         report(f"वेब निर्माण — {profile}\nकंपाइलर लॉग — {log}")
-        executable = ("server.exe" if os.name == "nt" else "server") if debug else "app.jar"
         target = ["--target", "native", "--debug"] if debug else ["--target", "jvm"]
         try:
             self.runner([self.tools.java, *JAVA_ENCODING, "-jar", "compiler.jar", "compile",
                          "bhash.project", *target, "-o", f"{profile}/{executable}"],
-                        job, self.tools.environment(), log, cancel)
+                        job, env, log, cancel)
         except StudioError as error:
             if debug and not cancel.is_set():
                 raise StudioError(f"मूल-मशीन डिबग निर्माण असफल हुआ। कंपाइलर लॉग — {log}") from error
@@ -99,8 +121,13 @@ class WebTarget:
         if not (bundle / executable).is_file():
             raise StudioError(f"कंपाइलर ने {executable} नहीं बनाया। लॉग देखें — {log}")
         atomic_write(bundle / WEB_PAGE, snapshot[WEB_PAGE])
-        copy_assets(project.file(WEB_ASSETS), bundle / WEB_ASSETS)
+        (bundle / WEB_ASSETS).mkdir()
+        for name, data in assets.items():
+            path = bundle / WEB_ASSETS / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
         if debug:
+            complete_build(job, mode, key, cancel)
             return bundle / executable
         port = profiles[profile]["port"]
         command = ["java", *JAVA_ENCODING, "-jar", "app.jar",
@@ -111,10 +138,11 @@ class WebTarget:
                      "COPY app.jar index.html ./\nCOPY assets/ assets/\nUSER 10001:10001\n"
                      f"ENV BHASH_ENV={profile}\nEXPOSE {port}\nVOLUME [\"/data\"]\n"
                      f"ENTRYPOINT {json.dumps(command)}\n")
+        complete_build(job, mode, key, cancel)
         return bundle
 
-    def serve(self, project, snapshot, cancel, report, ready):
-        bundle = self.build(project, snapshot, "dev", cancel, report)
+    def serve(self, project, snapshot, cancel, report, ready, *, force=False):
+        bundle = self.build(project, snapshot, "dev", cancel, report, force=force)
         _, profiles = validate_web(snapshot)
         port = profiles["dev"]["port"]
         arguments = self.local_arguments(project, port)
@@ -123,11 +151,13 @@ class WebTarget:
         env = self.tools.environment()
         env["BHASH_ENV"] = "dev"
         announced = False
+        log_start = log.stat().st_size if log.is_file() else 0
 
         def check_ready():
             nonlocal announced
             if not announced:
                 with log.open("rb") as stream:
+                    stream.seek(log_start)
                     if f"READY {port}".encode() not in stream.read(65536).splitlines():
                         return
                 announced = True

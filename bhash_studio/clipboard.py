@@ -52,7 +52,7 @@ def clipboard_action(widget, action):
             widget.insert("insert", value)
 
 
-def enable_clipboard(widget):
+def enable_clipboard(widget, extra_command=None):
     mac = widget.tk.call("tk", "windowingsystem") == "aqua"
     modifier, hint = ("Command", "⌘") if mac else ("Control", "Ctrl+")
     menu = tk.Menu(widget, tearoff=False)
@@ -65,8 +65,19 @@ def enable_clipboard(widget):
         widget.bind(f"<<{action}>>", run)
         menu.add_command(label=label, accelerator=hint + key.upper(), command=run)
 
+    if extra_command is not None:
+        menu.add_separator()
+        menu.add_command(label="", state="disabled")
+
     def popup(event):
         widget.focus_set()
+        if extra_command is not None:
+            item = extra_command(event)
+            if item is None:
+                menu.entryconfigure("end", label="विराम बिंदु लगाएँ", state="disabled")
+            else:
+                label, command = item
+                menu.entryconfigure("end", label=label, command=command, state="normal")
         editable = str(widget.cget("state")) == "normal"
         for index in (0, 2):
             menu.entryconfigure(index, state="normal" if editable else "disabled")

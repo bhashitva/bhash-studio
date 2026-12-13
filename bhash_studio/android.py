@@ -12,8 +12,9 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 
+from .build_cache import build_key, complete_build, previous_build
 from .errors import StudioError
-from .compiler_options import project_profile, with_profile
+from .compiler_options import profile as parse_language_profile, with_profile
 from .layout import handlers, walk
 from .project import BUILD_DIRECTORY, CONFIG, LAYOUT, LocalPath as Path, atomic_write
 from .targets import require_android, validate_snapshot
@@ -389,46 +390,67 @@ class AndroidTarget:
         atomic_write(script, original.replace(command, replacement, 1))
         shutil.copyfile(job / "BhashStudioLauncher.java", output / "BhashStudioLauncher.java")
 
-    def build_unicode_project(self, output, job, apk, app_id, log, cancel, run, device):
-        env = self.tools.environment()
+    def build_unicode_project(self, output, job, log, cancel, env):
         self.runner(self.command(["android", "doctor", str(output)]), job, env, log, cancel)
-        adb = None
-        if run:
-            sdk = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")
-            if not sdk:
-                raise StudioError("औज़ार सेटिंग में एंड्रॉयड विकास फ़ोल्डर चुनें।")
-            adb = str(Path(sdk) / "platform-tools/adb.exe")
-            listing = self.runner([adb, "devices"], output, env, log, cancel)
-            ready = [fields[0] for line in listing.splitlines()
-                     if len(fields := line.split()) >= 2 and fields[1] == "device"]
-            if not device and len(ready) == 1:
-                device = ready[0]
-            if device not in ready:
-                raise StudioError("उपकरण उपलब्ध नहीं है। एमुलेटर चलाएँ या औज़ार सेटिंग में तैयार उपकरण चुनें।")
         self.runner([self.tools.java, "-Dfile.encoding=UTF-8", "-cp", "gradle/wrapper/gradle-wrapper.jar",
                      "org.gradle.wrapper.GradleWrapperMain", ":app:assembleDebug"],
                     output, env, log, cancel)
-        if adb and apk.is_file():
-            self.runner([adb, "-s", device, "install", "-r", apk.relative_to(output).as_posix()],
-                        output, env, log, cancel)
-            self.runner([adb, "-s", device, "shell", "am", "start", "-n",
-                         f"{app_id}/org.bhashitva.androidstarter.MainActivity"], output, env, log, cancel)
 
-    def execute(self, project, snapshot, operation, cancel, report, device=""):
+    def run_apk(self, output, apk, app_id, log, cancel, device, env):
+        sdk = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")
+        name = "adb.exe" if os.name == "nt" else "adb"
+        adb = str(Path(sdk) / "platform-tools" / name) if sdk else shutil.which(name, path=env.get("PATH"))
+        if not adb:
+            raise StudioError("औज़ार सेटिंग में एंड्रॉयड विकास फ़ोल्डर चुनें।")
+        listing = self.runner([adb, "devices"], output, env, log, cancel)
+        ready = [fields[0] for line in listing.splitlines()
+                 if len(fields := line.split()) >= 2 and fields[1] == "device"]
+        if not device and len(ready) == 1:
+            device = ready[0]
+        if device not in ready or not device or device.startswith("-"):
+            raise StudioError("उपकरण उपलब्ध नहीं है। एमुलेटर चलाएँ या औज़ार सेटिंग में तैयार उपकरण चुनें।")
+        self.runner([adb, "-s", device, "install", "-r", apk.relative_to(output).as_posix()],
+                    output, env, log, cancel)
+        self.runner([adb, "-s", device, "shell", "am", "start", "-n",
+                     f"{app_id}/org.bhashitva.androidstarter.MainActivity"], output, env, log, cancel)
+
+    def execute(self, project, snapshot, operation, cancel, report, device="", *, force=False):
         if operation not in {"export", "build", "run", "debug"}:
             raise StudioError("निर्माण कार्य सही नहीं है।")
         config, screen = validate_snapshot(snapshot)
         require_android(config)
         self.tools.validate()
+        if cancel.is_set():
+            raise StudioError("कार्य रोक दिया गया।")
+        snapshot = dict(snapshot)
+        manifest_path = project.file("bhash.project")
+        if "bhash.project" not in snapshot and manifest_path.is_file():
+            snapshot["bhash.project"] = project.read("bhash.project")
+        profile = parse_language_profile(snapshot.get("bhash.project", ""))
+        env = self.tools.environment()
+        apk_path = Path("android/app/build/outputs/apk/debug/app-debug.apk")
+        mode = "android-debug" if operation == "debug" else "android"
+        if operation != "export":
+            key = build_key(project, snapshot, self.tools, env)
+            cached = None if force else previous_build(project, mode, key, (apk_path,))
+            if cached is not None and (operation != "debug" or any(
+                path.parent.parent.name == "libraries" for path in (cached / "android").rglob("libbhash_app.so")
+            )):
+                report(f"पूर्व निर्माण उपयोग में है — {cached}")
+                if operation == "run":
+                    self.run_apk(cached / "android", cached / apk_path, config["ऐप_पहचान"],
+                                 cached / "tool-output.log", cancel, device, env)
+                return cached / "android"
         job_id = uuid.uuid4().hex[:16]
         workspace = project.file(BUILD_DIRECTORY)
         workspace.mkdir(parents=True, exist_ok=True)
         job = workspace / job_id
         job.mkdir()
+        log = job / "tool-output.log"
+        log.touch()
         shutil.copyfile(self.tools.compiler, job / "compiler.jar")
         shutil.copyfile(Path(__file__).with_name("BhashStudioLauncher.java"), job / "BhashStudioLauncher.java")
         output = job / "android"
-        log = job / "tool-output.log"
         report("निर्माण फ़ोल्डर — " + str(job))
         report("एंड्रॉयड परियोजना तैयार हो रही है…")
         self.runner(self.command(["android", "init", str(output), "--id", config["ऐप_पहचान"], "--name", config["नाम"]]),
@@ -436,7 +458,7 @@ class AndroidTarget:
         source = output / "src"
         manifest = output / "bhash.project"
         if manifest.is_file():
-            atomic_write(manifest, with_profile(manifest.read_text(encoding="utf-8"), project_profile(project, snapshot)))
+            atomic_write(manifest, with_profile(manifest.read_text(encoding="utf-8"), profile))
         for file in source.rglob("*.bhash"):
             file.unlink()
         for name, text in snapshot.items():
@@ -490,19 +512,17 @@ class AndroidTarget:
         for name, text in snapshot.items():
             self.stage_source(project, job, name, text)
         if operation != "export":
-            report("ऐप बनाकर उपकरण पर चलाया जा रहा है…" if operation == "run" else "ऐप बनाया जा रहा है…")
-            args = ["android", "build" if operation == "debug" else operation, str(output)]
-            if operation == "run" and device:
-                if not all(c.isalnum() or c in "_.:%[]-" for c in device) or device.startswith("-"):
-                    raise StudioError("उपकरण की पहचान सही नहीं है।")
-                args += ["--device", device]
-            apk = output / "app/build/outputs/apk/debug/app-debug.apk"
+            report("ऐप बनाया जा रहा है…")
+            apk = job / apk_path
             if unicode_build:
-                self.build_unicode_project(output, job, apk, config["ऐप_पहचान"], log, cancel, operation == "run", device)
+                self.build_unicode_project(output, job, log, cancel, env)
             else:
-                self.runner(self.command(args), job, self.tools.environment(), log, cancel)
+                self.runner(self.command(["android", "build", str(output)]), job, env, log, cancel)
             if not apk.is_file():
                 raise StudioError("निर्माण ने अपेक्षित परीक्षण पैकेज नहीं दिया। औज़ार संस्करण और निर्माण विवरण जाँचें।")
+            complete_build(job, mode, key, cancel)
+            if operation == "run":
+                self.run_apk(output, apk, config["ऐप_पहचान"], log, cancel, device, env)
         return output
 
     def stage_source(self, project, destination, name, text):

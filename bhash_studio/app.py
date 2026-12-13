@@ -264,7 +264,8 @@ class Studio:
         frame.rowconfigure(0, weight=1)
         frame.columnconfigure(0, weight=1)
         editor.grid(row=0, column=0, sticky="nsew")
-        enable_clipboard(editor)
+        enable_clipboard(editor, (lambda event: self.breakpoint_command(filename, editor, event))
+                         if source_mode else None)
         vertical.grid(row=0, column=1, sticky="ns")
         horizontal.grid(row=1, column=0, sticky="ew")
         if source_mode:
@@ -421,16 +422,22 @@ class Studio:
         android_menu = dropdown("एंड्रॉयड")
         add(android_menu, "export", "एंड्रॉयड निर्यात", lambda: self.start_job("export"))
         add(android_menu, "build", "ऐप बनाएँ", lambda: self.start_job("build"))
+        add(android_menu, "rebuild", "ऐप फिर से बनाएँ", lambda: self.start_job("build", force=True))
         add(android_menu, "run", "उपकरण पर चलाएँ", lambda: self.start_job("run"))
         add(android_menu, "android_debug", "उपकरण पर स्रोत डिबगिंग शुरू करें", self.start_debug)
+        add(android_menu, "android_debug_rebuild", "फिर से बनाएँ और डिबग करें",
+            lambda: self.start_debug(force=True))
         android_menu.add_separator()
         add(android_menu, "stop", "काम रोकें", self.cancel.set)
 
         web_menu = dropdown("वेब")
         add(web_menu, "web_run", "स्थानीय सर्वर चलाएँ", lambda: self.start_web(True))
+        add(web_menu, "web_rebuild", "फिर से बनाएँ और स्थानीय सर्वर चलाएँ", lambda: self.start_web(True, force=True))
         add(web_menu, "web_debug", "स्रोत डिबगिंग शुरू करें", self.start_debug)
+        add(web_menu, "web_debug_rebuild", "फिर से बनाएँ और डिबग करें", lambda: self.start_debug(force=True))
         add(web_menu, "web_browser", "ब्राउज़र में खोलें", self.open_web_preview)
         add(web_menu, "web_export", "तैनाती बंडल बनाएँ…", lambda: self.start_web(False))
+        add(web_menu, "web_export_rebuild", "तैनाती बंडल फिर से बनाएँ…", lambda: self.start_web(False, force=True))
         add(web_menu, "web_stop", "वेब काम रोकें", self.cancel.set)
 
         tools_menu = dropdown("औज़ार")
@@ -476,11 +483,10 @@ class Studio:
                 enabled = busy and web and not self.python_running
             elif key == "web_browser":
                 enabled = web and busy and self.web_port is not None
-            elif key in {"web_run", "web_export", "web_debug"}:
+            elif key in {"web_run", "web_rebuild", "web_export", "web_export_rebuild", "web_debug", "web_debug_rebuild"}:
                 enabled = web and ready
             elif key == "breakpoint":
-                enabled = bool(self.active and self.active.endswith(".bhash")) and (
-                    self.debug_commands is None or self.active in self.debug_sources)
+                enabled = self.can_set_breakpoint(self.active)
             elif key in {"completion", "hover", "definition", "references", "rename", "quick_fix"}:
                 enabled = bool(self.active and self.active.endswith(".bhash")) and not busy
             elif key in {"files", "new_file", "import_file"}:
@@ -491,7 +497,7 @@ class Studio:
                 enabled = self.active is not None and not busy
             elif key == "check":
                 enabled = ready
-            elif key in {"export", "build", "run", "android_debug"}:
+            elif key in {"export", "build", "rebuild", "run", "android_debug", "android_debug_rebuild"}:
                 enabled = not web and ready
             else:
                 enabled = not busy or key == "exit"
@@ -813,19 +819,23 @@ class Studio:
             self.persist_project(list(self.editors), self.active)
             self.log(f"{count} फ़ाइलें कूड़ेदान में भेज दी गईं।")
 
-    def cleanup_builds(self):
+    def cleanup_builds(self, folder=BUILD_DIRECTORY):
         if not self.project or self.closing:
             return
         if self.worker is not None:
             raise StudioError("निर्माण हटाने से पहले चल रहा काम पूरा होने दें या उसे रोकें।")
         project = self.project
         names = project.previous_builds()
+        if folder != BUILD_DIRECTORY:
+            parent, _, name = folder.rpartition("/")
+            names = [name] if parent == BUILD_DIRECTORY and name in names else []
         if not names:
             self.log("हटाने के लिए कोई पूर्व निर्माण नहीं मिला।")
             return
+        detail = (f"निर्माण {names[0]} और उसकी सभी फ़ाइलें स्थायी रूप से हटाएँ?"
+                  if folder != BUILD_DIRECTORY else f"{len(names)} पूर्व निर्माण और उनकी सभी फ़ाइलें स्थायी रूप से हटाएँ?")
         if not messagebox.askokcancel(
-            "पूर्व निर्माण हटाओ",
-            f"{len(names)} पूर्व निर्माण स्थायी रूप से हटाएँ? उनके पैकेज और कार्य विवरण भी हटेंगे।",
+            "पूर्व निर्माण हटाओ", detail,
             parent=self.root, default=messagebox.CANCEL, icon=messagebox.WARNING,
         ):
             return
@@ -1006,7 +1016,7 @@ class Studio:
         self.python_running = True
         self.start_worker(work)
 
-    def start_job(self, operation):
+    def start_job(self, operation, *, force=False):
         if self.worker is not None:
             raise StudioError("पहला कार्य पूरा होने दें या उसे रोकें।")
         snapshot = self.validate()
@@ -1015,7 +1025,8 @@ class Studio:
         device = self.device
         def work():
             try:
-                result = AndroidTarget(tools).execute(project, snapshot, operation, self.cancel, self.messages.put, device)
+                result = AndroidTarget(tools).execute(project, snapshot, operation, self.cancel,
+                                                      self.messages.put, device, force=force)
                 self.messages.put("कार्य पूरा हुआ। निर्माण फ़ोल्डर — " + str(result))
             except StudioError as error:
                 self.messages.put(str(error))
@@ -1023,7 +1034,7 @@ class Studio:
                 self.messages.put("कार्य पूरा नहीं हो सका। फ़ाइल मार्ग और औज़ार सेटिंग जाँचें।")
         self.start_worker(work)
 
-    def start_web(self, run):
+    def start_web(self, run, *, force=False):
         if self.worker is not None:
             raise StudioError("पहला कार्य पूरा होने दें या उसे रोकें।")
         snapshot = self.validate()
@@ -1043,9 +1054,9 @@ class Studio:
             target = WebTarget(tools)
             try:
                 if run:
-                    target.serve(project, snapshot, self.cancel, self.messages.put, self.messages.put)
+                    target.serve(project, snapshot, self.cancel, self.messages.put, self.messages.put, force=force)
                 else:
-                    bundle = target.build(project, snapshot, profile, self.cancel, self.messages.put)
+                    bundle = target.build(project, snapshot, profile, self.cancel, self.messages.put, force=force)
                     self.messages.put(f"तैनाती बंडल तैयार है — {bundle}")
             except (StudioError, OSError) as error:
                 self.messages.put(str(error))
@@ -1066,12 +1077,30 @@ class Studio:
             line = self.debug_location[1]
             editor.tag_add("debug_line", f"{line}.0", f"{line + 1}.0")
 
-    def toggle_breakpoint(self):
-        filename = self.active
-        if not filename or not filename.endswith(".bhash"):
+    def can_set_breakpoint(self, filename):
+        return bool(self.project and filename and filename.endswith(".bhash")
+                    and not filename.startswith(BUILD_DIRECTORY + "/")
+                    and (self.debug_commands is None or filename in self.debug_sources))
+
+    def breakpoint_command(self, filename, editor, event):
+        if not self.can_set_breakpoint(filename):
+            return None
+        position = editor.index(f"@{event.x},{event.y}")
+        bounds = editor.dlineinfo(position)
+        if bounds is None or not bounds[1] <= event.y < bounds[1] + bounds[3]:
+            return None
+        line = int(position.split(".")[0])
+        lines = self.breakpoints.get(self.project.root, {}).get(filename, ())
+        label = "विराम बिंदु हटाएँ" if line in lines else "विराम बिंदु लगाएँ"
+        return label, lambda: self.guard(lambda: self.toggle_breakpoint(filename, line))
+
+    def toggle_breakpoint(self, filename=None, line=None):
+        filename = filename or self.active
+        if not self.can_set_breakpoint(filename):
             return
         editor = self.editors[filename]
-        line = int(editor.index("insert").split(".")[0])
+        if line is None:
+            line = int(editor.index("insert").split(".")[0])
         lines = self.breakpoints.setdefault(self.project.root, {}).setdefault(filename, set())
         if line in lines:
             lines.remove(line)
@@ -1107,7 +1136,7 @@ class Studio:
             else:
                 self.send_debug("setVariable", stop_id, node, reference, variable, value)
 
-    def start_debug(self):
+    def start_debug(self, *, force=False):
         if self.worker is not None:
             raise StudioError("पहला कार्य पूरा होने दें या उसे रोकें।")
         adapter = adapter_path(self.tools.debugger)
@@ -1133,10 +1162,10 @@ class Studio:
             try:
                 if not web:
                     debug_android(tools, project, snapshot, adapter, self.device, self.cancel,
-                                  self.messages.put, self.messages.put, breakpoints, commands)
+                                  self.messages.put, self.messages.put, breakpoints, commands, force=force)
                     return
                 target = WebTarget(tools)
-                executable = target.build(project, snapshot, "dev", self.cancel, self.messages.put, debug=True)
+                executable = target.build(project, snapshot, "dev", self.cancel, self.messages.put, debug=True, force=force)
                 debugger = WebDebugger(executable, executable.parent.parent / "src", adapter,
                                        target.local_arguments(project, port, "debug"), port, breakpoints,
                                        self.cancel, self.messages.put)

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import sys
 from threading import Event
 import time
 import unittest
@@ -11,7 +12,7 @@ from urllib.request import Request, urlopen
 
 from bhash_studio.android import Toolchain
 from bhash_studio.errors import StudioError
-from bhash_studio.project import LAYOUT, WEB_FILES, Project
+from bhash_studio.project import LAYOUT, SOURCE, WEB_FILES, Project
 from bhash_studio.web import JAVA_ENCODING, WebTarget, server_arguments, validate_web
 
 
@@ -28,6 +29,45 @@ class WebProjectTests(unittest.TestCase):
             self.assertNotIn(LAYOUT, snapshot)
             self.assertEqual(validate_web(snapshot)[1]["dev"]["port"], 8080)
 
+    def test_build_reuses_output_and_reacts_to_source_config_and_asset_edits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = Project.create(root / "web", "Web", "वेब")
+            compiler = root / "compiler.jar"
+            compiler.write_bytes(b"test")
+            calls = []
+
+            def compile_web(command, cwd, env, log, cancel):
+                calls.append(command)
+                (cwd / command[-1]).write_bytes(b"fixture")
+
+            target = WebTarget(Toolchain(str(compiler), sys.executable), compile_web)
+
+            def build(**options):
+                return target.build(project, project.snapshot(), "dev", Event(), lambda _: None, **options)
+
+            original = build()
+            self.assertEqual(build(), original)
+            self.assertEqual(len(calls), 1)
+            rebuilt = build(force=True)
+            self.assertNotEqual(rebuilt, original)
+            self.assertEqual(build(), rebuilt)
+            native = build(debug=True)
+            self.assertNotEqual(native.parent, rebuilt)
+            self.assertEqual(build(debug=True), native)
+            self.assertEqual(build(), rebuilt)
+
+            changed = rebuilt
+            for filename, contents in (("assets/app.js", "// updated"),
+                                       (SOURCE, project.read(SOURCE) + "\n// updated"),
+                                       ("bhash.project", "nullSafety=strict\n")):
+                project.file(filename).write_text(contents, encoding="utf-8")
+                output = build()
+                self.assertNotEqual(output, changed)
+                changed = output
+            (changed / "index.html").unlink()
+            self.assertNotEqual(build(), changed)
+
     def test_web_profile_rejects_invalid_port_before_creating_project(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "web"
@@ -43,7 +83,10 @@ class WebIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             project = Project.create(Path(temporary) / "वेब-परीक्षण", "कार्य", "वेब")
             tools = Toolchain.discover()
-            bundle = WebTarget(tools).build(project, project.snapshot(), "staging", Event(), print)
+            target = WebTarget(tools)
+            snapshot = project.snapshot()
+            bundle = target.build(project, snapshot, "staging", Event(), print)
+            self.assertEqual(target.build(project, snapshot, "staging", Event(), print), bundle)
             self.assertIn("ENV BHASH_ENV=staging", (bundle / "Dockerfile").read_text())
             command = [tools.java, *JAVA_ENCODING, "-jar", "app.jar",
                        *server_arguments("127.0.0.1", 0, "test.db")]

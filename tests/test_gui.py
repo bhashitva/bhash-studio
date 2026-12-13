@@ -50,6 +50,71 @@ class DesktopTests(unittest.TestCase):
             finally:
                 root.destroy()
 
+    def test_build_context_removes_only_the_selected_job_tree(self):
+        import tkinter as tk
+        from bhash_studio.app import Studio
+        from bhash_studio.project import BUILD_DIRECTORY
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = tk.Tk()
+            try:
+                project = Project.create(Path(temp) / "project", "Test")
+                folders = [project.file(BUILD_DIRECTORY) / name for name in ("0123456789abcdef", "abcdef0123456789")]
+                for folder in folders:
+                    nested = folder / "nested" / "more"
+                    nested.mkdir(parents=True)
+                    (nested / "app.apk").write_bytes(b"APK")
+                    (folder / "tool-output.log").touch()
+                app = Studio(root, project, settings_file=Path(temp) / "settings.json")
+                explorer = app.explorer
+                explorer.refresh(BUILD_DIRECTORY)
+                root.update()
+                text = f"{BUILD_DIRECTORY}/{folders[0].name}"
+                row = next(item for item, entry in explorer.entries.items() if entry == (text, True))
+                _, y, _, height = explorer.tree.bbox(row)
+                with patch.object(explorer.build_menu, "tk_popup") as popup:
+                    explorer.tree.event_generate("<Button-3>", x=40, y=y + height // 2)
+                    popup.assert_called_once()
+                with patch("bhash_studio.app.messagebox.askokcancel", return_value=True):
+                    explorer.build_menu.invoke(0)
+                app.worker.join(timeout=5)
+                app.poll()
+                self.assertFalse(folders[0].exists())
+                self.assertTrue(folders[1].is_dir())
+            finally:
+                root.destroy()
+
+    def test_source_context_breakpoint_uses_clicked_line(self):
+        import tkinter as tk
+        from bhash_studio.app import Studio
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = tk.Tk()
+            try:
+                project = Project.create(Path(temp) / "project", "Test")
+                app = Studio(root, project, settings_file=Path(temp) / "settings.json")
+                app.select_file(SOURCE)
+                editor = app.editors[SOURCE]
+                editor.mark_set("insert", "1.0")
+                root.update()
+                x, y, _, height, _ = editor.dlineinfo("2.0")
+                menu = next(child for child in editor.winfo_children() if isinstance(child, tk.Menu))
+                with patch.object(menu, "tk_popup") as popup:
+                    editor.event_generate("<Button-3>", x=x, y=y + height // 2)
+                    popup.assert_called_once()
+                self.assertEqual(menu.entrycget("end", "label"), "विराम बिंदु लगाएँ")
+                menu.invoke("end")
+                self.assertEqual(app.breakpoints[project.root][SOURCE], {2})
+                self.assertEqual(editor.index("insert"), "1.0")
+                self.assertTrue(editor.tag_ranges("breakpoint"))
+                with patch.object(menu, "tk_popup"):
+                    editor.event_generate("<Button-3>", x=x, y=y + height // 2)
+                self.assertEqual(menu.entrycget("end", "label"), "विराम बिंदु हटाएँ")
+                menu.invoke("end")
+                self.assertFalse(app.breakpoints[project.root][SOURCE])
+            finally:
+                root.destroy()
+
     def test_clipboard_copies_diagnostics_and_pastes_into_editor_and_form(self):
         import tkinter as tk
         from bhash_studio.app import Form, Studio
@@ -692,7 +757,7 @@ class DesktopTests(unittest.TestCase):
         import tkinter as tk
         from bhash_studio.app import Studio
 
-        def wait_for_cancel(_target, project, snapshot, operation, cancel, emit, device):
+        def wait_for_cancel(_target, project, snapshot, operation, cancel, emit, device, *, force):
             self.assertTrue(cancel.wait(timeout=5))
             return project.root
 
