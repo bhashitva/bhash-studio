@@ -111,7 +111,52 @@ class DesktopTests(unittest.TestCase):
                     editor.event_generate("<Button-3>", x=x, y=y + height // 2)
                 self.assertEqual(menu.entrycget("end", "label"), "विराम बिंदु हटाएँ")
                 menu.invoke("end")
-                self.assertFalse(app.breakpoints[project.root][SOURCE])
+                self.assertNotIn(SOURCE, app.breakpoints[project.root])
+            finally:
+                root.destroy()
+
+    def test_breakpoints_restore_on_reopen_and_removal_is_saved(self):
+        import tkinter as tk
+        from bhash_studio.app import Studio
+
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            project = Project.create(directory / "project", "Test")
+            another = Project.create(directory / "another", "Other")
+            project.add_folder("सहायक")
+            project.add_file("गणना.bhash", folder="सहायक")
+            helper = "सहायक/गणना.bhash"
+            project.file(helper).write_text("// helper\n", encoding="utf-8")
+
+            root = tk.Tk()
+            try:
+                app = Studio(root, project, settings_file=directory / "settings.json")
+                app.select_file(SOURCE)
+                app.toggle_breakpoint(SOURCE, 2)
+                app.select_file(helper)
+                app.toggle_breakpoint(helper, 1)
+                app.close_tab(helper)
+                app.load(another)
+                self.assertEqual(app.breakpoints[another.root], {})
+            finally:
+                root.destroy()
+
+            root = tk.Tk()
+            try:
+                app = Studio(root, Project.open(project.root), settings_file=directory / "settings.json")
+                self.assertEqual(app.breakpoints[project.root], {SOURCE: {2}, helper: {1}})
+                self.assertNotIn(helper, app.editors)
+                self.assertEqual(str(app.editors[SOURCE].tag_ranges("breakpoint")[0]), "2.0")
+                app.select_file(helper)
+                self.assertEqual(str(app.editors[helper].tag_ranges("breakpoint")[0]), "1.0")
+                app.toggle_breakpoint(helper, 1)
+            finally:
+                root.destroy()
+
+            root = tk.Tk()
+            try:
+                app = Studio(root, Project.open(project.root), settings_file=directory / "settings.json")
+                self.assertEqual(app.breakpoints[project.root], {SOURCE: {2}})
             finally:
                 root.destroy()
 

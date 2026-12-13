@@ -26,8 +26,8 @@ from .path_picker import choose_path, jar_file, java_program
 from .project import BUILD_DIRECTORY, CONFIG, FILES, SOURCE, WEB_FILES, WEB_PROFILES, LocalPath, Project, digest, project_files
 from .project_tree import ProjectTree
 from .python_project import run_python_project
-from .settings import (load_project_session, load_session, load_settings,
-                       save_project_session, save_session, save_settings, settings_path)
+from .settings import (load_breakpoints, load_project_session, load_session, load_settings,
+                       save_breakpoints, save_project_session, save_session, save_settings, settings_path)
 from .targets import validate_snapshot
 from .signature_help import LanguageServer
 from .lookup import ReferenceWindow
@@ -667,6 +667,9 @@ class Studio:
         self.editors.clear()
         self.file_states = {}
         self.project = project
+        saved_breakpoints = self.guard(lambda: load_breakpoints(project))
+        if saved_breakpoints is not None:
+            self.breakpoints[project.root] = saved_breakpoints
         self.buffers = snapshot
         self.hashes = {name: digest(text) for name, text in snapshot.items()}
         self.update_file_picker()
@@ -811,6 +814,8 @@ class Studio:
             return
         self.persist_project(list(self.editors), self.active)
         count = 0
+        breakpoints = self.breakpoints.get(self.project.root, {})
+        breakpoints_removed = False
         for name, path in paths:
             try:
                 move_to_trash(path)
@@ -820,7 +825,8 @@ class Studio:
             count += 1
             if name in self.editors:
                 self.forget_tab(name)
-            self.breakpoints.get(self.project.root, {}).pop(name, None)
+            if breakpoints.pop(name, None):
+                breakpoints_removed = True
             required = name in self.required_files()
             self.buffers.pop(name, None)
             self.hashes.pop(name, None)
@@ -831,6 +837,8 @@ class Studio:
                     widget.destroy()
         self.explorer.refresh()
         self.update_menu_state()
+        if breakpoints_removed:
+            self.guard(lambda: save_breakpoints(self.project, breakpoints))
         if count:
             self.persist_project(list(self.editors), self.active)
             self.log(f"{count} फ़ाइलें कूड़ेदान में भेज दी गईं।")
@@ -1117,11 +1125,14 @@ class Studio:
         editor = self.editors[filename]
         if line is None:
             line = int(editor.index("insert").split(".")[0])
-        lines = self.breakpoints.setdefault(self.project.root, {}).setdefault(filename, set())
-        if line in lines:
-            lines.remove(line)
+        breakpoints = self.breakpoints.get(self.project.root, {}).copy()
+        lines = breakpoints.get(filename, set()) ^ {line}
+        if lines:
+            breakpoints[filename] = lines
         else:
-            lines.add(line)
+            breakpoints.pop(filename, None)
+        save_breakpoints(self.project, breakpoints)
+        self.breakpoints[self.project.root] = breakpoints
         self.mark_debug_lines(filename, editor)
         if self.debug_commands is not None:
             self.send_debug("setBreakpoints", None, filename, sorted(lines))
