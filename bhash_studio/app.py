@@ -31,6 +31,7 @@ from .settings import (load_project_session, load_session, load_settings,
 from .targets import validate_snapshot
 from .signature_help import LanguageServer
 from .lookup import ReferenceWindow
+from .line_numbers import LineNumbers
 from .language_actions import ACTIONS, language_action
 from .compiler_options import project_profile, with_profile
 from .web import DEFAULT_PROFILES, WebTarget, validate_profiles, validate_web
@@ -260,29 +261,44 @@ class Studio:
             editor.bind(shortcut, lambda _event, method=method: self.invoke_language(method))
         editor.bind("<Control-Shift-L>", lambda _event: self.open_reference())
         horizontal = ttk.Scrollbar(frame, orient="horizontal", command=editor.xview)
-        editor.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        numbers = LineNumbers(frame, editor)
+
+        def sync_vertical(first, last):
+            vertical.set(first, last)
+            numbers.schedule()
+
+        editor.configure(yscrollcommand=sync_vertical, xscrollcommand=horizontal.set)
         frame.rowconfigure(0, weight=1)
-        frame.columnconfigure(0, weight=1)
-        editor.grid(row=0, column=0, sticky="nsew")
+        frame.columnconfigure(1, weight=1)
+        numbers.grid(row=0, column=0, sticky="ns")
+        editor.grid(row=0, column=1, sticky="nsew")
         enable_clipboard(editor, (lambda event: self.breakpoint_command(filename, editor, event))
                          if source_mode else None)
-        vertical.grid(row=0, column=1, sticky="ns")
-        horizontal.grid(row=1, column=0, sticky="ew")
+        vertical.grid(row=0, column=2, sticky="ns")
+        horizontal.grid(row=1, column=1, sticky="ew")
         if source_mode:
             status = ReadOnlyText(frame, height=3, width=1, wrap="word", relief="flat",
                                   background=ttk.Style(frame).lookup("TFrame", "background"),
                                   font=("Nirmala UI", 11))
-            status.grid(row=2, column=0, sticky="ew")
+            status_scroll = ttk.Scrollbar(frame, orient="vertical", command=status.yview)
+            status.configure(yscrollcommand=status_scroll.set)
+            status.grid(row=2, column=0, columnspan=2, sticky="ew")
+            status_scroll.grid(row=2, column=2, sticky="ns")
             status.grid_remove()
+            status_scroll.grid_remove()
 
             def update_status(*_):
                 value = editor.syntax_status.get()
                 status.set_text(value)
+                numbers.schedule()
                 if value:
-                    status.configure(height=3 if len(value) > 120 else 1)
+                    status.yview_moveto(0)
+                    status.configure(height=min(4, max(value.count("\n") + 1, 3 if len(value) > 120 else 1)))
                     status.grid()
+                    status_scroll.grid()
                 else:
                     status.grid_remove()
+                    status_scroll.grid_remove()
 
             trace = editor.syntax_status.trace_add("write", update_status)
             status.bind("<Destroy>", lambda _: editor.syntax_status.trace_remove("write", trace))
@@ -319,7 +335,7 @@ class Studio:
 
     def add_signature_panel(self, frame, editor):
         panel = ttk.Frame(frame, padding=(6, 4))
-        panel.grid(row=3, column=0, sticky="ew")
+        panel.grid(row=3, column=0, columnspan=2, sticky="ew")
         panel.columnconfigure(0, weight=1)
         text = ReadOnlyText(panel, width=1, height=3, wrap="word", relief="flat",
                             background=ttk.Style(frame).lookup("TFrame", "background"),

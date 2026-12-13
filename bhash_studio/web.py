@@ -116,7 +116,7 @@ class WebTarget:
                         job, env, log, cancel)
         except StudioError as error:
             if debug and not cancel.is_set():
-                raise StudioError(f"मूल-मशीन डिबग निर्माण असफल हुआ। कंपाइलर लॉग — {log}") from error
+                raise StudioError(f"मूल-मशीन डिबग निर्माण असफल हुआ। कंपाइलर लॉग — {log}\n{error}") from error
             raise
         if not (bundle / executable).is_file():
             raise StudioError(f"कंपाइलर ने {executable} नहीं बनाया। लॉग देखें — {log}")
