@@ -8,8 +8,9 @@ import re
 import sys
 
 from .android import Toolchain
+from .config import MAX_SOURCE
 from .errors import StudioError
-from .project import SCRATCH_DIRECTORY, atomic_write
+from .project import BUILD_DIRECTORY, SCRATCH_DIRECTORY, atomic_write
 
 
 def settings_path():
@@ -83,6 +84,41 @@ def save_session(path, project, tabs, active):
         atomic_write(path, json.dumps(saved, ensure_ascii=False, indent=2) + "\n")
     except OSError as error:
         raise StudioError(f"पिछली परियोजना और उसके टैब सहेजे नहीं जा सके — {path}") from error
+
+
+def load_breakpoints(project):
+    path = project.file(f"{SCRATCH_DIRECTORY}/breakpoints.json")
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as error:
+        raise StudioError(f"सहेजे गए विराम बिंदु नहीं पढ़े जा सके — {path}") from error
+    if not isinstance(saved, dict):
+        raise StudioError(f"सहेजे गए विराम बिंदुओं का रूप गलत है — {path}")
+    breakpoints = {}
+    for name, lines in saved.items():
+        if not name.endswith(".bhash") or name.startswith(BUILD_DIRECTORY + "/") or not isinstance(lines, list):
+            continue
+        try:
+            if not project.file(name).is_file():
+                continue
+        except (OSError, ValueError, RuntimeError, StudioError):
+            continue
+        valid = {line for line in lines if type(line) is int and 1 <= line <= MAX_SOURCE + 1}
+        if valid:
+            breakpoints[name] = valid
+    return breakpoints
+
+
+def save_breakpoints(project, breakpoints):
+    path = project.file(f"{SCRATCH_DIRECTORY}/breakpoints.json")
+    try:
+        path.parent.mkdir(exist_ok=True)
+        saved = {name: sorted(lines) for name, lines in breakpoints.items() if lines}
+        atomic_write(path, json.dumps(saved, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    except OSError as error:
+        raise StudioError(f"विराम बिंदु सहेजे नहीं जा सके — {path}") from error
 
 
 def load_project_session(project):
