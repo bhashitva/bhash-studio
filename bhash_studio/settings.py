@@ -24,7 +24,7 @@ def settings_path():
     return base / "bhash-yantra" / "settings.json"
 
 
-def load_settings(path, defaults):
+def load_settings(path, defaults, *, installed=False):
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -36,13 +36,25 @@ def load_settings(path, defaults):
         key in saved and not isinstance(saved[key], str) for key in (*fields, "device")
     ):
         raise StudioError("सहेजी गई औज़ार सेटिंग का रूप गलत है। डिफ़ॉल्ट सेटिंग उपयोग में हैं।")
-    return Toolchain(**{key: saved.get(key, value) for key, value in fields.items()}), saved.get("device", "")
+    selected = {key: saved.get(key, value) for key, value in fields.items()}
+    if installed:
+        compiler = Path(selected["compiler"])
+        if (saved.get("compiler_override") is not True
+                or compiler.suffix.lower() != ".jar" or not compiler.is_file()):
+            selected["compiler"] = defaults.compiler
+        for key in ("java", "sdk", "debugger"):
+            if not selected[key] or not Path(selected[key]).exists():
+                selected[key] = fields[key]
+    return Toolchain(**selected), saved.get("device", "")
 
 
-def save_settings(path, tools, device):
+def save_settings(path, tools, device, *, compiler_override=None):
+    saved = {**asdict(tools), "device": device}
+    if compiler_override is not None:
+        saved["compiler_override"] = compiler_override
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write(path, json.dumps({**asdict(tools), "device": device}, ensure_ascii=False, indent=2) + "\n")
+        atomic_write(path, json.dumps(saved, ensure_ascii=False, indent=2) + "\n")
     except OSError as error:
         raise StudioError(f"औज़ार सेटिंग सहेजी नहीं जा सकी — {path}") from error
 

@@ -4,7 +4,12 @@ The Windows x64 ZIP is a per-user installer. Extract it, run `Install.cmd`,
 then open **Bhash Yantra** from the Start menu. Setup validates Python/Tk,
 JDK 21, and native debugger candidates before reusing them. It keeps
 fallback tools under the installation directory and leaves the system PATH
-alone. It supports the following options:
+alone. Yantra uses its bundled compiler by default, including after an upgrade.
+Choose a different JAR in **औज़ार → औज़ार सेटिंग** to opt in to a custom
+compiler. Use **औज़ार → साथ आया भाष कंपाइलर उपयोग करें** to return to the bundled
+compiler.
+
+Setup supports the following options:
 
 - `-SkipDebugTools` to skip downloading LLVM-MinGW.
 - `-InstallAndroidPackages` to let Google's existing SDK Manager install

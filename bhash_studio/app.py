@@ -127,7 +127,7 @@ class Form(tk.Toplevel):
 
 
 class Studio:
-    def __init__(self, root, project=None, tools=None, settings_file=None, compiler_override=None):
+    def __init__(self, root, project=None, tools=None, settings_file=None, compiler_override=None, *, installed=False):
         self.root = root
         self.syntax_pool = ThreadPoolExecutor(max_workers=1)
         self.signature_pool = ThreadPoolExecutor(max_workers=1)
@@ -146,12 +146,14 @@ class Studio:
         self.file_states = {}
         self.pressed_close = None
         self.tools = tools or Toolchain.discover()
+        self.installed = installed
+        self.bundled_compiler = self.tools.compiler if installed else ""
         self.device = ""
         self.settings_file = settings_file if settings_file is not None else settings_path()
         self.session_file = self.settings_file.with_name("session.json")
         settings_error = None
         try:
-            self.tools, self.device = load_settings(self.settings_file, self.tools)
+            self.tools, self.device = load_settings(self.settings_file, self.tools, installed=installed)
         except StudioError as error:
             settings_error = str(error)
         self.compiler_override = compiler_override
@@ -433,6 +435,8 @@ class Studio:
 
         tools_menu = dropdown("औज़ार")
         add(tools_menu, "tools", "औज़ार सेटिंग…", self.settings)
+        if self.installed:
+            add(tools_menu, "bundled_compiler", "साथ आया भाष कंपाइलर उपयोग करें", self.use_bundled_compiler)
         python_menu = tk.Menu(tools_menu, tearoff=False)
         tools_menu.add_cascade(label="पाइथन परियोजना", menu=python_menu)
         for operation, label in (
@@ -930,12 +934,19 @@ class Studio:
         if dialog.result:
             values = dialog.result
             tools = Toolchain(values["compiler"], values["java"], values["sdk"], values["debugger"])
-            save_settings(self.settings_file, tools, values["device"])
-            self.tools = tools
-            self.device = values["device"]
-            for editor in self.editors.values():
-                editor.schedule_syntax()
-            self.log("औज़ार सेटिंग सहेज दी गई। अगली बार भी यही सेटिंग उपयोग में आएगी।")
+            self.apply_tool_settings(tools, values["device"])
+
+    def use_bundled_compiler(self):
+        self.apply_tool_settings(replace(self.tools, compiler=self.bundled_compiler), self.device)
+
+    def apply_tool_settings(self, tools, device):
+        override = bool(tools.compiler and Path(tools.compiler) != Path(self.bundled_compiler)) if self.installed else None
+        save_settings(self.settings_file, tools, device, compiler_override=override)
+        self.tools = tools
+        self.device = device
+        for editor in self.editors.values():
+            editor.schedule_syntax()
+        self.log("औज़ार सेटिंग सहेज दी गई। अगली बार भी यही सेटिंग उपयोग में आएगी।")
 
     def help(self):
         window = tk.Toplevel(self.root)
