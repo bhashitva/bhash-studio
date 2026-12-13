@@ -12,7 +12,7 @@ from unittest.mock import patch
 from urllib.request import urlopen
 
 from bhash_studio.android import Toolchain
-from bhash_studio.debug import DebugEvent, WebDebugger, managed_kind, read_message, scalar_value
+from bhash_studio.debug import STARTUP_TIMEOUT, DebugEvent, WebDebugger, managed_kind, read_message, scalar_value
 from bhash_studio.project import SOURCE, Project
 
 
@@ -38,6 +38,26 @@ class DebugProtocolTests(unittest.TestCase):
         self.assertIsNone(scalar_value({"type": "unsigned char"}, "256"))
         self.assertIsNone(scalar_value({"type": "long long", "variablesReference": 4}, "42"))
         self.assertIsNone(scalar_value({"type": "पाठ"}, "42"))
+
+    def test_launch_waits_for_an_executable_scan_longer_than_old_timeout(self):
+        debugger = WebDebugger(Path("server.exe"), Path("src"), None, [], 0, {}, threading.Event(), lambda _: None)
+        elapsed = 0
+
+        def receive():
+            nonlocal elapsed
+            elapsed += 10
+            if elapsed >= 30:
+                debugger.events.append({"event": "initialized"})
+
+        with (patch.object(debugger, "_call") as call,
+              patch.object(debugger, "_request", return_value=1),
+              patch.object(debugger, "_response") as response,
+              patch.object(debugger, "_receive", side_effect=receive),
+              patch("bhash_studio.debug.time.monotonic", side_effect=lambda: elapsed)):
+            debugger._launch()
+        self.assertEqual(elapsed, 30)
+        self.assertEqual(call.call_args.kwargs["response_timeout"], STARTUP_TIMEOUT)
+        response.assert_called_once_with(1, timeout=STARTUP_TIMEOUT)
 
     def test_lldb_18_reports_edited_value_as_result(self):
         events = []

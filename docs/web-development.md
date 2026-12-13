@@ -65,7 +65,7 @@ shared data store and a coordinated migration process.
   recognizes `lldb-dap`, `lldb-dap-18`, and `lldb-vscode-18` on `PATH`.
   You can also select the adapter under **औज़ार सेटिंग** or set `BHASH_LLDB_DAP`.
 - Place the cursor on an executable server-side Bhash line and press **F9**
-  or select **वेब → विराम बिंदु लगाएँ या हटाएँ**. Start with
+  or right-click a Bhash source line and choose **विराम बिंदु लगाएँ**. Start with
   **वेब → स्रोत डिबगिंग शुरू करें**, then open the browser and trigger that
   handler. The debugger builds a native executable with DWARF and keeps
   the compiled source tabs read-only during the session. The usual JVM

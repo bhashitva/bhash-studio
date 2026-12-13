@@ -17,6 +17,9 @@ import time
 
 from .errors import StudioError
 
+
+STARTUP_TIMEOUT = 120
+
 MANAGED_KINDS = {"पाठ": "TEXT", "वस्तु": "OBJECT", "सर्ववस्तु": "ANY"}
 UNAVAILABLE = "मान उपलब्ध नहीं"
 
@@ -180,8 +183,8 @@ class WebDebugger:
             raise StudioError(detail or f"डिबग आदेश असफल — {response['command']}")
         return response.get("body", {})
 
-    def _call(self, command, **arguments):
-        return self._response(self._request(command, **arguments))
+    def _call(self, command, *, response_timeout=20, **arguments):
+        return self._response(self._request(command, **arguments), timeout=response_timeout)
 
     def _set_breakpoints(self, name, lines):
         result = self._call("setBreakpoints", source={"path": str(self.sources / name)},
@@ -194,7 +197,8 @@ class WebDebugger:
 
     def _launch(self):
         self.capabilities = self._call("initialize", adapterID="lldb-dap", clientID="bhash-yantra",
-                                       linesStartAt1=True, columnsStartAt1=True, pathFormat="path")
+                                       linesStartAt1=True, columnsStartAt1=True, pathFormat="path",
+                                       response_timeout=STARTUP_TIMEOUT)
         inspector = ascii(str(Path(__file__).with_name("debug_values.py").resolve()))
         options = dict(program=str(self.executable), enableAutoVariableSummaries=False,
                        enableSyntheticChildDebugging=False,
@@ -206,21 +210,21 @@ class WebDebugger:
             launch = self._request("launch", **options, cwd=str(self.executable.parent),
                                    args=self.arguments, env=["BHASH_ENV=dev"], disableASLR=False)
         else:
-            launch = self._request("attach", **options, timeout=15, attachCommands=[
+            launch = self._request("attach", **options, timeout=STARTUP_TIMEOUT, attachCommands=[
                 f"settings set target.exec-search-paths {json.dumps(str(self.executable.parent), ensure_ascii=False)}",
                 f"!gdb-remote 127.0.0.1:{self.android_port}",
                 f"!script load_android_symbols(lldb.debugger, {ascii(str(self.executable))}, {self.android_slide})",
             ])
         self._wait(lambda: any(event["event"] == "initialized" for event in self.events)
-                   or launch in self.responses and not self.responses[launch].get("success"))
+                   or launch in self.responses and not self.responses[launch].get("success"), STARTUP_TIMEOUT)
         if launch in self.responses:
-            self._response(launch)
+            self._response(launch, timeout=STARTUP_TIMEOUT)
             launch = None
         for name, lines in self.breakpoints.items():
             self._set_breakpoints(name, lines)
-        self._call("configurationDone")
+        self._call("configurationDone", response_timeout=STARTUP_TIMEOUT)
         if launch is not None:
-            self._response(launch)
+            self._response(launch, timeout=STARTUP_TIMEOUT)
         self.emit(DebugEvent("running"))
 
     def run(self):

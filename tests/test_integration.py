@@ -27,8 +27,14 @@ class AndroidIntegrationTests(unittest.TestCase):
                 "फलन अभिवादन(नाम: पाठ) -> पाठ { लौटाओ सजाएँ(नाम); }\n",
                 encoding="utf-8",
             )
-            output = AndroidTarget(Toolchain.discover()).execute(project, project.snapshot(), "build",
-                       threading.Event(), lambda text: print(text, flush=True))
+            target = AndroidTarget(Toolchain.discover())
+            snapshot = project.snapshot()
+
+            def report(text):
+                print(text, flush=True)
+
+            output = target.execute(project, snapshot, "build", threading.Event(), report)
+            self.assertEqual(target.execute(project, snapshot, "build", threading.Event(), report), output)
             apk = output / "app/build/outputs/apk/debug/app-debug.apk"
             self.assertTrue(apk.is_file())
             self.assertGreater(apk.stat().st_size, 100_000)

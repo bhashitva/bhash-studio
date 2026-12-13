@@ -26,6 +26,9 @@ class AndroidTests(unittest.TestCase):
         self.calls = []
 
     def fixture_runner(self, command, cwd, env, log, cancel):
+        if Path(command[0]).stem == "adb":
+            self.calls.append(command[1:])
+            return "emulator-5554\tdevice\n" if command[1:] == ["devices"] else ""
         if "org.gradle.wrapper.GradleWrapperMain" in command:
             self.calls.append(command)
             apk = cwd / "app/build/outputs/apk/debug/app-debug.apk"
@@ -51,9 +54,9 @@ class AndroidTests(unittest.TestCase):
             apk.write_bytes(b"APK fixture")
         return ""
 
-    def execute(self, operation="export", snapshot=None):
-        return AndroidTarget(self.tools, self.fixture_runner).execute(self.project, snapshot or self.project.snapshot(), operation,
-                   threading.Event(), lambda _: None)
+    def execute(self, operation="export", snapshot=None, *, force=False):
+        return AndroidTarget(self.tools, self.fixture_runner).execute(
+            self.project, snapshot or self.project.snapshot(), operation, threading.Event(), lambda _: None, force=force)
 
     def test_export_preserves_authored_source_and_records_inputs(self):
         original = self.project.snapshot()
@@ -70,6 +73,28 @@ class AndroidTests(unittest.TestCase):
 
     def test_repeated_export_has_isolated_output(self):
         self.assertNotEqual(self.execute(), self.execute())
+
+    def test_run_reuses_apk_and_build_reacts_to_changed_inputs(self):
+        self.tools = Toolchain(str(self.jar), sys.executable, str(self.root / "sdk"))
+        original = self.execute("build")
+        self.calls.clear()
+        self.assertEqual(self.execute("run"), original)
+        self.assertEqual([call[0] for call in self.calls], ["devices", "-s", "-s"])
+        self.assertIn("install", self.calls[1])
+        self.assertIn("start", self.calls[2])
+        rebuilt = self.execute("build", force=True)
+        self.assertNotEqual(rebuilt, original)
+        self.assertEqual(self.execute("build"), rebuilt)
+
+        (rebuilt / "app/build/outputs/apk/debug/app-debug.apk").unlink()
+        recovered = self.execute("build")
+        self.assertNotEqual(recovered, rebuilt)
+        manifest = self.project.file("bhash.project")
+        manifest.write_text("nullSafety=strict\n", encoding="utf-8")
+        configured = self.execute("build")
+        self.assertNotEqual(configured, recovered)
+        self.jar.write_bytes(b"updated compiler")
+        self.assertNotEqual(self.execute("build"), configured)
 
     def test_export_includes_nested_sources_and_finds_a_handler_in_them(self):
         folder = self.project.root / "सहायक"

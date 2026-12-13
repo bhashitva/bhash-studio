@@ -36,7 +36,7 @@ class ProjectTree(ttk.Frame):
         self.menu.add_command(label="चुनी हुई फ़ाइलें कूड़ेदान में भेजें…",
                               command=lambda: guard(lambda: trash_files(self.selected_files())))
         self.build_menu = tk.Menu(self, tearoff=False)
-        self.build_menu.add_command(label="पूर्व निर्माण हटाओ…", command=lambda: guard(cleanup_builds))
+        self.build_menu.add_command(label="पूर्व निर्माण हटाओ…", command=lambda: guard(lambda: cleanup_builds(self.target)))
         self.tree.bind("<Button-3>", self.popup)
         self.tree.bind("<Shift-F10>", self.popup)
         if self.tk.call("tk", "windowingsystem") == "aqua":
@@ -114,7 +114,12 @@ class ProjectTree(ttk.Frame):
         name, directory = self.entries.get(item, ("", True))
         self.target = name if directory else name.rpartition("/")[0]
         self.menu.entryconfigure("end", state="normal" if self.selected_files() else "disabled")
-        menu = self.build_menu if directory and name == BUILD_DIRECTORY else self.menu
+        single_build = directory and name.rpartition("/")[0] == BUILD_DIRECTORY
+        if directory and (name == BUILD_DIRECTORY or single_build):
+            menu = self.build_menu
+            menu.entryconfigure(0, label="यह निर्माण हटाएँ…" if single_build else "पूर्व निर्माण हटाओ…")
+        else:
+            menu = self.menu
         try:
             menu.tk_popup(x, y)
         finally:

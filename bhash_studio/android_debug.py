@@ -12,14 +12,14 @@ from .errors import StudioError
 from .targets import validate_snapshot
 
 
-def debug_android(tools, project, snapshot, adapter, device, cancel, report, emit, breakpoints, commands):
+def debug_android(tools, project, snapshot, adapter, device, cancel, report, emit, breakpoints, commands, *, force=False):
     target = AndroidTarget(tools)
     env = tools.environment()
     sdk = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")
     adb = Path(sdk or "") / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
     if not sdk or not adb.is_file():
         raise StudioError("औज़ार सेटिंग में एंड्रॉयड SDK और Platform Tools चुनें।")
-    output = target.execute(project, snapshot, "debug", cancel, report)
+    output = target.execute(project, snapshot, "debug", cancel, report, force=force)
     log = output.parent / "android-debug.log"
 
     def run(args, cleanup=False):
