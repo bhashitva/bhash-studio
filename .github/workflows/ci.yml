@@ -90,6 +90,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  python-project:
+    name: Python projects on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            targets: jvm,clr,native,wasm-browser
+          - os: windows-latest
+            targets: jvm,wasm-browser
+    env:
+      BHASH_YANTRA_PYTHON_TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-dotnet@v5
+        if: runner.os == 'Linux'
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install native compiler tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 build-essential binutils
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Fetch checksum-pinned Bhash compiler and exercise Python targets
+        shell: bash
+        run: |
+          compiler="$RUNNER_TEMP/bhash-compiler-0.33.0.jar"
+          if [[ "$RUNNER_OS" == Windows ]]; then compiler="$(cygpath --mixed "$compiler")"; fi
+          curl --fail --location --retry 3 https://github.com/bhashitva/bhash/releases/download/bhash-0.33.0/bhash-compiler-0.33.0.jar --output "$compiler"
+          echo "b4e7a77b197131dfe12bd309d5315e535ba196d05f21a6dd383d4d55ceda5790  $compiler" | sha256sum --check
+          BHASH_COMPILER_JAR="$compiler" python -m unittest discover -s tests -p test_python_project.py -v
+
   android:
     name: Android API ${{ matrix.api }}
     runs-on: ubuntu-latest
@@ -124,9 +168,9 @@ jobs:
         run: |
           mkdir -p "$(dirname "$BHASH_COMPILER_JAR")"
           curl --fail --location --retry 3 \
-            https://github.com/bhashitva/bhash/releases/download/bhash-0.30.0/bhash-compiler-0.30.0.jar \
+            https://github.com/bhashitva/bhash/releases/download/bhash-0.33.0/bhash-compiler-0.33.0.jar \
             --output "$BHASH_COMPILER_JAR"
-          echo "89a1e00a29a5a1345b526fa50352e8807a36e743ef96d2bf2bc86c30e59a9866  $BHASH_COMPILER_JAR" | sha256sum --check
+          echo "b4e7a77b197131dfe12bd309d5315e535ba196d05f21a6dd383d4d55ceda5790  $BHASH_COMPILER_JAR" | sha256sum --check
       - name: Verify the compiler package CLI offline
         if: matrix.api == 29
         run: |
@@ -225,8 +269,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Fetch checksum-pinned Bhash compiler
         run: |
-          curl --fail --location --retry 3 https://github.com/bhashitva/bhash/releases/download/bhash-0.30.0/bhash-compiler-0.30.0.jar --output "$RUNNER_TEMP/compiler.jar"
-          echo "89a1e00a29a5a1345b526fa50352e8807a36e743ef96d2bf2bc86c30e59a9866  $RUNNER_TEMP/compiler.jar" | sha256sum --check
+          curl --fail --location --retry 3 https://github.com/bhashitva/bhash/releases/download/bhash-0.33.0/bhash-compiler-0.33.0.jar --output "$RUNNER_TEMP/compiler.jar"
+          echo "b4e7a77b197131dfe12bd309d5315e535ba196d05f21a6dd383d4d55ceda5790  $RUNNER_TEMP/compiler.jar" | sha256sum --check
       - name: Debug Bhash source on the Android emulator
         env:
           BHASH_STUDIO_ANDROID_DEBUG_TESTS: '1'
@@ -244,7 +288,7 @@ jobs:
   ci:
     name: CI checks
     if: always()
-    needs: [core, package, android, android-debug]
+    needs: [core, package, python-project, android, android-debug]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

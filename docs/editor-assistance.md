@@ -1,6 +1,6 @@
-# संपादक सहायता और भाष 0.30.0
+# संपादक सहायता और भाष 0.33.0
 
-Yantra uses compiler **0.30.0** for builds, source analysis and native debugging.
+Yantra uses compiler **0.33.0** for builds, source analysis and native debugging.
 The Windows installer fetches the checksum-pinned official JAR, including its
 published compression providers. Existing custom compiler paths remain selectable
 under **औज़ार → औज़ार सेटिंग**.
@@ -44,7 +44,7 @@ This persists `nullSafety` in the project's `bhash.project` and propagates it to
 editor analysis and generated web/Android projects. Existing projects default
 to `legacy`. The selector retains other manifest fields.
 
-Compiler 0.30.0 supports nullable types and safe access/coalescing, constructor
+Compiler 0.33.0 supports nullable types and safe access/coalescing, constructor
 field initialization, inference, constrained generic methods, tagged unions,
 exhaustive matching and typed Result/Unit. Native variable inspection accepts
 runtime ABI 17 and 18. Rebuild native applications with the selected compiler.
@@ -61,16 +61,16 @@ new compiler does not provision a database server.
 
 ## संकुल वितरण
 
-भाष 0.30.0 के `package search`, `info`, `add`, `update`, `pack` और
+भाष 0.33.0 के `package search`, `info`, `add`, `update`, `pack` और
 `publish` आदेश उसी JAR से टर्मिनल में चलाएँ। उदाहरण के लिए,
-`java -jar /path/to/bhash-compiler-0.30.0.jar package search text`।
+`java -jar /path/to/bhash-compiler-0.33.0.jar package search text`।
 संकुल पर निर्भर परियोजना बनाने के लिए टर्मिनल से संकलक को उस परियोजना
 की `bhash.project` और `bhash.lock` फ़ाइलों के साथ चलाएँ। यंत्र की संपादक
 जाँच और वेब/एंड्रॉयड निर्माण अपने अस्थायी प्रोजेक्ट में `nullSafety`
 लेते हैं। संकुल निर्भरताओं के लिए संकलक का कमांड लाइन उपयोग करें।
 
-- [हिन्दी संकुल वितरण अभ्यास](https://github.com/bhashitva/bhash/tree/e2e74b28d80da47dc6d55e6e248d2f419a444254/tutorial/package-distribution)
-- [Package distribution guide](https://github.com/bhashitva/bhash/blob/e2e74b28d80da47dc6d55e6e248d2f419a444254/docs/package-distribution.en.md)
+- [हिन्दी संकुल वितरण अभ्यास](https://github.com/bhashitva/bhash/tree/de18baaf68a823fec77b38fc993f585849c4fb0e/tutorial/package-distribution)
+- [Package distribution guide](https://github.com/bhashitva/bhash/blob/de18baaf68a823fec77b38fc993f585849c4fb0e/docs/package-distribution.en.md)
 
 ## Reference updates
 
@@ -83,3 +83,23 @@ node scripts/sync_reference.mjs /path/to/bhash EXACT_40_CHARACTER_COMMIT
 
 The generator reuses the VS Code/Jupyter snippets and shared library models.
 The bundled JSON records its source revision and compiler version.
+
+## पाइथन परियोजना
+
+**औज़ार → पाइथन परियोजना** में `bhash.project` वाला फ़ोल्डर चुनें। यदि खुली
+परियोजना में यह फ़ाइल है, यंत्र उसी फ़ोल्डर का उपयोग करता है।
+
+- **परिवेश तैयार करें** घोषित संस्करणों के लिए परियोजना का अपना CPython
+  परिवेश तैयार करता है। केवल विश्वसनीय प्रोजेक्ट और CPython चुनें।
+- **परिवेश जाँचें** निर्भरताओं और उपलब्ध परिवेश की जाँच करता है। JVM, CLR,
+  native और wasm-browser लक्ष्य उपलब्ध हैं।
+- **डेस्कटॉप पर चलाएँ** JVM, CLR या native लक्ष्य पर कार्यक्रम चलाता है।
+  कार्यक्रम और कंपाइलर का आउटपुट कार्य विवरण में दिखाई देता है।
+  CLR के लिए .NET SDK और native निर्माण के लिए LLVM 18 चाहिए।
+- **कार्य रोकें** चल रहा पाइथन कार्य रोकता है।
+
+वेब/एंड्रॉयड ऐप के अपने निर्माण मेनू हैं। ब्राउज़र में Python चलाने के लिए
+कंपाइलर के wasm-browser निर्देश देखें। टाइपयुक्त रैपर बनाने के लिए आधिकारिक
+[पाइथन उदाहरण और जनरेटर](https://github.com/bhashitva/bhash/releases/download/bhash-0.33.0/bhash-python-examples-0.33.0.zip)
+और [पाइथन मार्गदर्शिका](https://github.com/bhashitva/bhash/blob/bhash-0.33.0/docs/python-interop.md)
+देखें।

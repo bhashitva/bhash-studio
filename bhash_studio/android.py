@@ -310,7 +310,7 @@ def stop_process(process):
     process.communicate()
 
 
-def run_tool(command, cwd, env, log_file, cancel, timeout=900, on_wait=None):
+def run_tool(command, cwd, env, log_file, cancel, timeout=900, on_wait=None, *, raw_errors=False):
     if cancel.is_set():
         raise StudioError("कार्य रोक दिया गया।")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -343,6 +343,8 @@ def run_tool(command, cwd, env, log_file, cancel, timeout=900, on_wait=None):
         output = stream.read()
     if process.returncode:
         text = output.decode("utf-8", errors="replace")
+        if raw_errors:
+            raise StudioError(text.strip() or f"औज़ार का निकास कोड — {process.returncode}")
         if "Use JDK 17 or 21" in text:
             raise StudioError("औज़ार सेटिंग में जावा 17 या 21 चुनें। इस निर्माण के लिए यही संस्करण समर्थित हैं।")
         if "license" in text.lower():
