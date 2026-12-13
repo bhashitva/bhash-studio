@@ -69,8 +69,8 @@ new compiler does not provision a database server.
 जाँच और वेब/एंड्रॉयड निर्माण अपने अस्थायी प्रोजेक्ट में `nullSafety`
 लेते हैं। संकुल निर्भरताओं के लिए संकलक का कमांड लाइन उपयोग करें।
 
-- [हिन्दी संकुल वितरण अभ्यास](https://github.com/bhashitva/bhash/tree/e2e74b28d80da47dc6d55e6e248d2f419a444254/tutorial/package-distribution)
-- [Package distribution guide](https://github.com/bhashitva/bhash/blob/e2e74b28d80da47dc6d55e6e248d2f419a444254/docs/package-distribution.en.md)
+- [हिन्दी संकुल वितरण अभ्यास](https://github.com/bhashitva/bhash/tree/de18baaf68a823fec77b38fc993f585849c4fb0e/tutorial/package-distribution)
+- [Package distribution guide](https://github.com/bhashitva/bhash/blob/de18baaf68a823fec77b38fc993f585849c4fb0e/docs/package-distribution.en.md)
 
 ## Reference updates
 
