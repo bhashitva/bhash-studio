@@ -6,7 +6,7 @@ import subprocess
 import tkinter as tk
 
 from .bhash_syntax import analyze, standard_library
-from .errors import StudioError
+from .errors import StudioError, source_location
 from .signature_help import call_site
 from .lookup import plain_template
 
@@ -26,6 +26,7 @@ class BhashEditor(tk.Text):
         self.signature_timer = None
         self.signature_future = None
         self.syntax_status = tk.StringVar(self)
+        self.diagnostic_lines = set()
         self.syntax_timer = None
         self.syntax_future = None
         self.tag_configure("keyword", foreground="#663399")
@@ -125,6 +126,7 @@ class BhashEditor(tk.Text):
     def schedule_syntax(self):
         self.cancel_syntax()
         self.tag_remove("syntax_error", "1.0", "end")
+        self.diagnostic_lines.clear()
         self.syntax_status.set("")
         if self.source_mode and self.syntax_check is not None:
             self.syntax_timer = self.after(500, self.start_syntax)
@@ -151,14 +153,16 @@ class BhashEditor(tk.Text):
         if not diagnostics:
             self.syntax_status.set("वाक्यविन्यास सही है।")
             return
+        diagnostics = sorted(diagnostics, key=lambda item: item[:2])
+        self.diagnostic_lines.update(line for line, _, _ in diagnostics)
         for line, column, _ in diagnostics:
             prefix = self.get(f"{line}.0", f"{line}.end")[:column - 1]
             start = f"{line}.{self.tk.call('string', 'length', prefix)}"
             if self.compare(start, ">=", "end-1c"):
                 start = self.index("end-1c -1c")
             self.tag_add("syntax_error", start, f"{start} +1c")
-        line, column, message = diagnostics[0]
-        self.syntax_status.set(f"{len(diagnostics)} त्रुटि — पंक्ति {line}, स्थान {column} — {message}")
+        self.syntax_status.set("\n".join(source_location(line, column, message)
+                                         for line, column, message in diagnostics))
 
     def cancel_refresh(self, _event=None):
         if self.pending is not None:

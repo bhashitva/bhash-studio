@@ -79,6 +79,17 @@ class WebProjectTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("BHASH_STUDIO_WEB_TESTS") == "1", "Enable with Bhash and Java")
 class WebIntegrationTests(unittest.TestCase):
+    def test_build_reports_original_source_lines(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Project.create(Path(temporary) / "web", "Web", "वेब")
+            source = 'फलन मुख्य() -> शून्य {\n मान नाम: पूर्णांक = "पाठ";\n लिखो(अघोषित);\n}\n'
+            project.file(SOURCE).write_text(source, encoding="utf-8")
+            target = WebTarget(Toolchain.discover())
+            with self.assertRaises(StudioError) as context:
+                target.build(project, project.snapshot(), "dev", Event(), lambda _: None)
+            self.assertIn(f"{SOURCE} — पंक्ति 2, स्थान ", str(context.exception))
+            self.assertIn(f"{SOURCE} — पंक्ति 3, स्थान ", str(context.exception))
+
     def test_generated_bundle_serves_html_and_persists_hindi_crud(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Project.create(Path(temporary) / "वेब-परीक्षण", "कार्य", "वेब")

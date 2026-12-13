@@ -12,8 +12,9 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 
+from .bhash_syntax import source_diagnostics
 from .build_cache import build_key, complete_build, previous_build
-from .errors import StudioError
+from .errors import StudioError, source_location
 from .compiler_options import profile as parse_language_profile, with_profile
 from .layout import handlers, walk
 from .project import BUILD_DIRECTORY, CONFIG, LAYOUT, LocalPath as Path, atomic_write
@@ -346,6 +347,16 @@ def run_tool(command, cwd, env, log_file, cancel, timeout=900, on_wait=None, *, 
         text = output.decode("utf-8", errors="replace")
         if raw_errors:
             raise StudioError(text.strip() or f"औज़ार का निकास कोड — {process.returncode}")
+        diagnostics = []
+        for filename, line, column, message in source_diagnostics(text):
+            source = cwd / filename
+            for root in (cwd / "src", cwd / "android" / "src"):
+                if source.is_relative_to(root):
+                    filename = source.relative_to(root).as_posix()
+                    break
+            diagnostics.append(f"{filename} — {source_location(line, column, message)}")
+        if diagnostics:
+            raise StudioError("\n".join(dict.fromkeys(diagnostics)))
         if "Use JDK 17 or 21" in text:
             raise StudioError("औज़ार सेटिंग में जावा 17 या 21 चुनें। इस निर्माण के लिए यही संस्करण समर्थित हैं।")
         if "license" in text.lower():

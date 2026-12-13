@@ -250,6 +250,14 @@ def display_diagnostic(message):
     return before + separator + readable
 
 
+def source_diagnostics(output):
+    """Read the compiler's one-based file, line and column locations."""
+    pattern = r"^[ \t]*(?:>[ \t]*)?([^\r\n]+?\.bhash):(\d+):(\d+):[ \t]*([^\r\n]+)"
+    for match in re.finditer(pattern, output, re.MULTILINE):
+        filename, line, column, message = match.groups()
+        yield filename, int(line), int(column), display_diagnostic(message)
+
+
 def check_syntax(tools, source):
     """Check an unsaved UTF-8 buffer using the compiler's syntax-only command."""
     tools.validate()
@@ -270,10 +278,8 @@ def check_syntax(tools, source):
             encoding="utf-8", errors="replace", timeout=8,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-    diagnostics = tuple(
-        (int(match[1]), int(match[2]), display_diagnostic(match[3]))
-        for match in re.finditer(r"^.*buffer\.bhash:(\d+):(\d+):\s*([^\r\n]+)", result.stdout, re.MULTILINE)
-    )
+    diagnostics = tuple((line, column, message) for filename, line, column, message
+                        in source_diagnostics(result.stdout) if Path(filename).name == "buffer.bhash")
     if result.returncode and not diagnostics:
         raise StudioError("वाक्यविन्यास जाँच नहीं चल सकी। जावा और भाष कंपाइलर की सेटिंग जाँचें।")
     return diagnostics

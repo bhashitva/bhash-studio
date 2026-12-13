@@ -171,6 +171,44 @@ class DesktopTests(unittest.TestCase):
         finally:
             root.destroy()
 
+    def test_line_numbers_scroll_and_match_each_diagnostic(self):
+        from concurrent.futures import Future
+        import tkinter as tk
+        from bhash_studio.app import Studio
+        from bhash_studio.clipboard import ReadOnlyText
+        from bhash_studio.line_numbers import LineNumbers
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = tk.Tk()
+            try:
+                project = Project.create(Path(temp) / "numbered", "Test")
+                studio = Studio(root, project, settings_file=Path(temp) / "settings.json")
+                studio.select_file(SOURCE)
+                editor = studio.editors[SOURCE]
+                gutter = next(child for child in editor.master.winfo_children() if isinstance(child, LineNumbers))
+                status = next(child for child in editor.master.winfo_children() if isinstance(child, ReadOnlyText))
+                future = Future()
+                future.set_result(((101, 2, "दूसरी त्रुटि"), (100, 1, "पहली त्रुटि")))
+                editor.syntax_check = lambda _: future
+                editor.open_buffer("\n".join(f"// {line}" for line in range(1, 151)) + "\n", source_mode=True)
+                editor.cancel_syntax()
+                editor.start_syntax()
+                root.update()
+                self.assertEqual(gutter.itemcget(gutter.find_all()[0], "text"), "1")
+                editor.yview("99.0")
+                root.update()
+                drawn = {gutter.itemcget(item, "text"): item for item in gutter.find_all()}
+                self.assertEqual(next(iter(drawn)), editor.index("@0,0").split(".")[0])
+                self.assertEqual(gutter.itemcget(drawn["100"], "fill"), "#a4252c")
+                self.assertEqual(gutter.itemcget(drawn["101"], "fill"), "#a4252c")
+                self.assertEqual(status.get("1.0", "end-1c").splitlines(),
+                                 ["पंक्ति 100, स्थान 1 — पहली त्रुटि", "पंक्ति 101, स्थान 2 — दूसरी त्रुटि"])
+                editor.yview_moveto(1)
+                root.update()
+                self.assertEqual(gutter.itemcget(gutter.find_all()[-1], "text"), "151")
+            finally:
+                root.destroy()
+
     def test_editor_marks_syntax_errors_and_clears_them_after_correction(self):
         from concurrent.futures import Future
         import tkinter as tk
